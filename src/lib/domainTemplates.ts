@@ -171,7 +171,26 @@ export const DOMAIN_TEMPLATES: Record<ProjectDomain, DomainTemplate> = {
           "Mobile-first responsive required",
         ],
       },
-      GENERAL_DECISIONS[3],
+      {
+        ...GENERAL_DECISIONS[3],
+        id: "web-timeline",
+        title: "Staging Preview & Production Launch Date",
+        riskRationale:
+          "Unanchored launch dates ('ASAP' or 'next week') prevent realistic sprint scheduling and DNS cutover planning.",
+        clarifyingQuestion:
+          "What exact date do you need the staging preview and final production launch live?",
+        quickOptions: [
+          "Staging in 10 days, launch in 3 weeks",
+          "Fixed launch date (e.g., June 20)",
+          "Flexible 30-day rollout",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[3].keywords,
+          "launch",
+          "staging",
+          "deploy",
+        ],
+      },
       {
         ...GENERAL_DECISIONS[4],
         id: "web-responsibilities",
@@ -183,8 +202,33 @@ export const DOMAIN_TEMPLATES: Record<ProjectDomain, DomainTemplate> = {
           "Client provides copy by kickoff",
           "Placeholder content for MVP",
         ],
+        keywords: [
+          ...GENERAL_DECISIONS[4].keywords,
+          "namecheap",
+          "cloudflare",
+          "credentials",
+        ],
       },
-      GENERAL_DECISIONS[5],
+      {
+        ...GENERAL_DECISIONS[5],
+        id: "web-dod",
+        title: "Cross-Browser QA, Lighthouse & Launch Sign-Off",
+        riskRationale:
+          "Without explicit browser QA, checkout testing, and revision caps, post-launch fixes expand endlessly.",
+        clarifyingQuestion:
+          "What launch checks (mobile QA, test payment, Lighthouse score) and revision rounds confirm completion?",
+        quickOptions: [
+          "2 revision rounds + live smoke test",
+          "Mobile + desktop QA + test order pass",
+          "Owner sign-off on staging URL",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[5].keywords,
+          "browser",
+          "lighthouse",
+          "smoke test",
+        ],
+      },
     ],
   },
   ui_ux: {
@@ -229,9 +273,67 @@ export const DOMAIN_TEMPLATES: Record<ProjectDomain, DomainTemplate> = {
           "WCAG AA contrast compliance",
         ],
       },
-      GENERAL_DECISIONS[3],
-      GENERAL_DECISIONS[4],
-      GENERAL_DECISIONS[5],
+      {
+        ...GENERAL_DECISIONS[3],
+        id: "ux-timeline",
+        title: "Wireframe Review & Prototype Demo Date",
+        riskRationale:
+          "Design reviews stall when wireframe approval and board/stakeholder demo dates are left unscheduled.",
+        clarifyingQuestion:
+          "When is the wireframe checkpoint and final date you need the clickable prototype ready for demo?",
+        quickOptions: [
+          "Wireframes in 5 days, UI in 2 weeks",
+          "Fixed stakeholder/board demo date",
+          "Weekly design crit cadence",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[3].keywords,
+          "demo",
+          "wireframe",
+          "prototype",
+        ],
+      },
+      {
+        ...GENERAL_DECISIONS[4],
+        id: "ux-responsibilities",
+        title: "Brand Kit, Existing Screens & Research Access",
+        riskRationale:
+          "UI redesigns drift off-brand if existing Figma files, analytics insights, and copy ownership are unclear.",
+        clarifyingQuestion:
+          "Will your team share existing Figma files, brand tokens, and real product data before design starts?",
+        quickOptions: [
+          "Client shares Figma kit + brand colors",
+          "Client provides real sample data/copy",
+          "Designer audits live app directly",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[4].keywords,
+          "figma",
+          "brand kit",
+          "analytics",
+          "tokens",
+        ],
+      },
+      {
+        ...GENERAL_DECISIONS[5],
+        id: "ux-dod",
+        title: "Design Critique Sign-Off & Dev Handoff Spec",
+        riskRationale:
+          "Unclear stakeholder sign-off and missing handoff annotations cause implementation mismatches.",
+        clarifyingQuestion:
+          "Who signs off on the final Figma prototype and how many iteration rounds are included?",
+        quickOptions: [
+          "Head of Product sign-off + 2 rounds",
+          "Async Loom walkthrough + dev specs",
+          "Component tokens + redline handoff",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[5].keywords,
+          "head of product",
+          "handoff",
+          "iteration",
+        ],
+      },
     ],
   },
   content: {
@@ -276,7 +378,26 @@ export const DOMAIN_TEMPLATES: Record<ProjectDomain, DomainTemplate> = {
           "Include target SEO keywords",
         ],
       },
-      GENERAL_DECISIONS[3],
+      {
+        ...GENERAL_DECISIONS[3],
+        id: "content-timeline",
+        title: "First Draft, SME Input & Publishing Dates",
+        riskRationale:
+          "Editorial schedules slip if subject-matter input deadlines and first-draft dates are not locked.",
+        clarifyingQuestion:
+          "When will product facts arrive, and what are your target dates for first draft and final publish-ready copy?",
+        quickOptions: [
+          "SME notes Friday, draft in 5 days",
+          "Launch campaign next month",
+          "Staggered page-then-email delivery",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[3].keywords,
+          "publish",
+          "draft",
+          "campaign",
+        ],
+      },
       {
         ...GENERAL_DECISIONS[4],
         id: "content-responsibilities",
@@ -288,12 +409,54 @@ export const DOMAIN_TEMPLATES: Record<ProjectDomain, DomainTemplate> = {
           "Existing deck/website reference",
           "Interview call before drafting",
         ],
+        keywords: [
+          ...GENERAL_DECISIONS[4].keywords,
+          "founder",
+          "tasting notes",
+          "pricing",
+          "testimonials",
+        ],
       },
-      GENERAL_DECISIONS[5],
+      {
+        ...GENERAL_DECISIONS[5],
+        id: "content-dod",
+        title: "Editorial Review Rounds & Final Proof Sign-Off",
+        riskRationale:
+          "Open-ended wordsmithing cycles delay campaign launches unless revision rounds and final approvers are explicit.",
+        clarifyingQuestion:
+          "How many editorial revision rounds are included and who gives final copy sign-off?",
+        quickOptions: [
+          "2 edit rounds + founder approval",
+          "1 structural pass + 1 line-edit pass",
+          "Google Doc comments resolved",
+        ],
+        keywords: [
+          ...GENERAL_DECISIONS[5].keywords,
+          "editorial",
+          "proof",
+          "founder",
+        ],
+      },
     ],
   },
 };
 
+export const ALL_PROJECT_DOMAINS: ProjectDomain[] = [
+  "general",
+  "web_dev",
+  "ui_ux",
+  "content",
+];
+
 export function getDomainTemplate(domain: ProjectDomain): DomainTemplate {
   return DOMAIN_TEMPLATES[domain] ?? DOMAIN_TEMPLATES.general;
+}
+
+export function getDomainDecisionByCategory(
+  domain: ProjectDomain,
+  category: RequirementCategory
+): DomainDecisionTemplate | undefined {
+  return getDomainTemplate(domain).expectedDecisions.find(
+    (decision) => decision.category === category
+  );
 }

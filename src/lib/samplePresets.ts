@@ -5,7 +5,9 @@ export interface SamplePreset {
   label: string;
   channel: string;
   domain: ProjectDomain;
+  clientPersona: string;
   description: string;
+  expectedVagueSignals: string[];
   rawText: string;
   sampleFollowUpReply: string;
 }
@@ -16,8 +18,19 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     label: "Ultra-Vague WhatsApp Web Dev",
     channel: "WhatsApp",
     domain: "web_dev",
+    clientPersona: "Local Artisan Bakery Owner",
     description:
-      "Fast-moving informal client chat with subjective aesthetics, missing hosting/payment specs, and an ASAP deadline.",
+      "Fast-moving informal client chat with subjective aesthetics, an open-ended 'etc.', missing hosting/payment specs, and an ASAP deadline.",
+    expectedVagueSignals: [
+      "modern",
+      "ASAP",
+      "clean",
+      "simple",
+      "similar to",
+      "etc.",
+      "lightweight",
+      "fast",
+    ],
     rawText:
       "Hey! Need a modern website for my bakery business ASAP. Should look clean and simple, maybe similar to Blue Bottle Coffee, with online ordering and contact form etc. Keep it lightweight and fast. Let me know when you can start!",
     sampleFollowUpReply:
@@ -28,8 +41,10 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     label: "Partial SaaS UI/UX Redesign Email",
     channel: "Email",
     domain: "ui_ux",
+    clientPersona: "B2B Analytics Product Lead",
     description:
-      "Partially specified product redesign email missing design system rules, user roles, and handoff format.",
+      "Partially specified product redesign email missing viewport breakpoints, user role matrix, design system handoff format, and board demo date.",
+    expectedVagueSignals: ["professional", "user-friendly", "soon", "nice"],
     rawText:
       "Hi team, we want to refresh our analytics dashboard UI so it feels more professional and user-friendly for enterprise customers. Currently users get lost in the reporting tab. Ideally we want clickable prototypes ready soon before our Q3 board demo, mobile support would be nice too.",
     sampleFollowUpReply:
@@ -40,11 +55,17 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     label: "Messy Coffee Subscription Landing Page",
     channel: "Slack / Chat",
     domain: "content",
+    clientPersona: "DTC Specialty Coffee Founder",
     description:
-      "Rambling multi-topic request mixing copywriting, landing page sections, and unconfirmed brand voice.",
+      "Rambling multi-topic request mixing landing page copywriting, email welcome flows, unconfirmed pricing tiers, and a tight budget constraint.",
+    expectedVagueSignals: ["good-looking", "etc.", "tight", "simple"],
     rawText:
       "Hey quick one - launching a specialty coffee subscription box next month. Need punchy landing page copy + email welcome sequence, good-looking layout, clear pricing tiers, FAQ, etc. Tone shouldn't be corporate, keep it warm and tight. Budget is tight too so let's keep scope simple.",
     sampleFollowUpReply:
       "There are 2 subscription tiers ($18/mo single origin and $32/mo roaster's choice), 3 welcome emails, and our founder will provide tasting notes and roast dates by Friday.",
   },
 ];
+
+export function getSamplePresetById(id: string): SamplePreset | undefined {
+  return SAMPLE_PRESETS.find((preset) => preset.id === id);
+}
