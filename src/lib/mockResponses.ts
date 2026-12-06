@@ -11,7 +11,7 @@ import type {
   ReconcileResponse,
   RequirementCategory,
 } from "./schemas";
-import { scanVagueTerms } from "./vagueLexicon";
+import { scanVagueTerms, VAGUE_LEXICON } from "./vagueLexicon";
 import { findVerifiedSpan, verifyAuditItems } from "./verifier";
 
 function extractFirstMatchingSentence(
@@ -316,6 +316,10 @@ export function buildMockReconcileResult(
     const keywords = categoryMatchKeywords[item.category] ?? [];
     const matchingClause = clauses.find((clause) => {
       const lower = clause.toLowerCase();
+      const containsVagueTrap = VAGUE_LEXICON.some((entry) =>
+        new RegExp(entry.pattern, "i").test(clause)
+      );
+      if (containsVagueTrap) return false;
       return keywords.some((kw) => lower.includes(kw));
     });
 
