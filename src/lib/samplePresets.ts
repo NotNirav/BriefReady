@@ -1,0 +1,50 @@
+import type { ProjectDomain } from "./schemas";
+
+export interface SamplePreset {
+  id: string;
+  label: string;
+  channel: string;
+  domain: ProjectDomain;
+  description: string;
+  rawText: string;
+  sampleFollowUpReply: string;
+}
+
+export const SAMPLE_PRESETS: SamplePreset[] = [
+  {
+    id: "whatsapp-web-dev",
+    label: "Ultra-Vague WhatsApp Web Dev",
+    channel: "WhatsApp",
+    domain: "web_dev",
+    description:
+      "Fast-moving informal client chat with subjective aesthetics, missing hosting/payment specs, and an ASAP deadline.",
+    rawText:
+      "Hey! Need a modern website for my bakery business ASAP. Should look clean and simple, maybe similar to Blue Bottle Coffee, with online ordering and contact form etc. Keep it lightweight and fast. Let me know when you can start!",
+    sampleFollowUpReply:
+      "We need 4 pages (Home, Menu, Order, Contact), Stripe checkout for local pickup only, launch target is June 20, and we already have a domain on Namecheap plus product photos ready.",
+  },
+  {
+    id: "saas-ui-ux-email",
+    label: "Partial SaaS UI/UX Redesign Email",
+    channel: "Email",
+    domain: "ui_ux",
+    description:
+      "Partially specified product redesign email missing design system rules, user roles, and handoff format.",
+    rawText:
+      "Hi team, we want to refresh our analytics dashboard UI so it feels more professional and user-friendly for enterprise customers. Currently users get lost in the reporting tab. Ideally we want clickable prototypes ready soon before our Q3 board demo, mobile support would be nice too.",
+    sampleFollowUpReply:
+      "Deliverable should be a Figma component library and interactive prototype for desktop first (1440px) with 2 user roles: Admin and Viewer. Board demo is July 15, and final approval is from our Head of Product.",
+  },
+  {
+    id: "coffee-landing-chat",
+    label: "Messy Coffee Subscription Landing Page",
+    channel: "Slack / Chat",
+    domain: "content",
+    description:
+      "Rambling multi-topic request mixing copywriting, landing page sections, and unconfirmed brand voice.",
+    rawText:
+      "Hey quick one - launching a specialty coffee subscription box next month. Need punchy landing page copy + email welcome sequence, good-looking layout, clear pricing tiers, FAQ, etc. Tone shouldn't be corporate, keep it warm and tight. Budget is tight too so let's keep scope simple.",
+    sampleFollowUpReply:
+      "There are 2 subscription tiers ($18/mo single origin and $32/mo roaster's choice), 3 welcome emails, and our founder will provide tasting notes and roast dates by Friday.",
+  },
+];

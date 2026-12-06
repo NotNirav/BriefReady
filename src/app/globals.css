@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #F6F2EA;
+  --bg-sand: #EEE8DD;
+  --bg-white: #FFFFFF;
+  --border-warm: #DFD8CC;
+  --text-charcoal: #22211F;
+  --text-muted: #524F4A;
+  --accent-bronze: #B36A42;
+
+  --badge-confirmed-bg: #E6F3EC;
+  --badge-confirmed-text: #165B38;
+  --badge-confirmed-border: #B7DFC8;
+
+  --badge-unclear-bg: #FDF3DF;
+  --badge-unclear-text: #7C4A03;
+  --badge-unclear-border: #F2D399;
+
+  --badge-missing-bg: #FBE9E7;
+  --badge-missing-text: #8C261D;
+  --badge-missing-border: #F2C0BA;
+
+  --badge-clarified-bg: #EBF1FA;
+  --badge-clarified-text: #1E447A;
+  --badge-clarified-border: #BFD3F2;
+}
+
+@theme inline {
+  --color-cream: var(--bg-cream);
+  --color-sand: var(--bg-sand);
+  --color-paper: var(--bg-white);
+  --color-warm-border: var(--border-warm);
+  --color-charcoal: var(--text-charcoal);
+  --color-charcoal-muted: var(--text-muted);
+  --color-bronze: var(--accent-bronze);
+
+  --color-confirmed-bg: var(--badge-confirmed-bg);
+  --color-confirmed-text: var(--badge-confirmed-text);
+  --color-confirmed-border: var(--badge-confirmed-border);
+
+  --color-unclear-bg: var(--badge-unclear-bg);
+  --color-unclear-text: var(--badge-unclear-text);
+  --color-unclear-border: var(--badge-unclear-border);
+
+  --color-missing-bg: var(--badge-missing-bg);
+  --color-missing-text: var(--badge-missing-text);
+  --color-missing-border: var(--badge-missing-border);
+
+  --color-clarified-bg: var(--badge-clarified-bg);
+  --color-clarified-text: var(--badge-clarified-text);
+  --color-clarified-border: var(--badge-clarified-border);
+}
+
+html,
+body {
+  background-color: var(--bg-cream);
+  color: var(--text-charcoal);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media print {
+  html,
+  body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  * {
+    box-shadow: none !important;
+  }
+}
