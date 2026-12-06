@@ -1,103 +1,170 @@
 import { TO_BE_CONFIRMED } from "./apiContracts";
 import { getDomainTemplate } from "./domainTemplates";
+import { calculateReadiness } from "./readiness";
 import type {
   AuditItem,
   BriefState,
+  BriefSummary,
   ChecklistItem,
+  ClientMessage,
   ProjectDomain,
-  ReadinessScore,
   ReconcileResponse,
+  RequirementCategory,
 } from "./schemas";
+import { scanVagueTerms } from "./vagueLexicon";
+import { findVerifiedSpan, verifyAuditItems } from "./verifier";
 
-function computeReadiness(auditItems: AuditItem[]): ReadinessScore {
-  const active = auditItems.filter((item) => !item.dismissed);
-  const dismissedCount = auditItems.length - active.length;
-  const confirmedCount = active.filter((i) => i.status === "confirmed").length;
-  const unclearCount = active.filter((i) => i.status === "unclear").length;
-  const missingCount = active.filter((i) => i.status === "missing").length;
-  const highRiskGapCount = active.filter(
-    (i) => (i.status === "unclear" || i.status === "missing") && i.riskLevel === "high"
-  ).length;
-  const totalActiveCount = active.length;
-  const percentage =
-    totalActiveCount === 0
-      ? auditItems.length === 0
-        ? 0
-        : 100
-      : Math.round(((confirmedCount + unclearCount * 0.25) / totalActiveCount) * 100);
+function extractFirstMatchingSentence(
+  rawText: string,
+  keywords: string[]
+): string | null {
+  const segments = rawText
+    .split(/(?<=[.!?\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  let riskTier: "low" | "medium" | "high" = "medium";
-  if (auditItems.length === 0 || percentage < 45 || highRiskGapCount >= 3) {
-    riskTier = "high";
-  } else if (percentage >= 75 && highRiskGapCount === 0) {
-    riskTier = "low";
+  for (const seg of segments) {
+    const lower = seg.toLowerCase();
+    if (keywords.some((kw) => lower.includes(kw))) {
+      return seg;
+    }
   }
-
-  return {
-    confirmedCount,
-    unclearCount,
-    missingCount,
-    dismissedCount,
-    totalActiveCount,
-    highRiskGapCount,
-    percentage,
-    riskTier,
-  };
+  return null;
 }
 
+/**
+ * Deterministic mock audit builder that uses the real `verifyAuditItems`,
+ * `scanVagueTerms`, and `calculateReadiness` guardrails without calling Gemini.
+ */
 export function buildMockAuditState(
   rawText: string,
   domain: ProjectDomain
 ): BriefState {
   const now = new Date().toISOString();
   const template = getDomainTemplate(domain);
-  const firstSentence = rawText.trim().split(/[\n.!?]/)[0]?.trim() || rawText.trim();
-  const quoteText = firstSentence.slice(0, Math.min(80, firstSentence.length));
-  const startOffset = Math.max(0, rawText.indexOf(quoteText));
+  const initialMessage: ClientMessage = {
+    id: "msg-0",
+    index: 0,
+    label: "Initial Request",
+    rawText,
+    timestamp: now,
+  };
 
-  const auditItems: AuditItem[] = [
+  const firstClause =
+    rawText
+      .trim()
+      .split(/[\n.!?]/)[0]
+      ?.trim() || rawText.trim();
+  const primaryQuote = firstClause.slice(0, Math.min(95, firstClause.length));
+
+  const rawItems: AuditItem[] = [
     {
       id: "mock-confirmed-1",
       category: "deliverables",
-      title: "Initial Client Request Scope",
-      detail: quoteText,
+      title: "Initial Client Request Overview",
+      detail: primaryQuote,
       status: "confirmed",
       provenance: "client_quoted",
       riskLevel: "low",
       riskRationale: "Directly stated in the client's initial message.",
       quoteSpan: {
         messageIndex: 0,
-        quote: quoteText,
-        start: startOffset,
-        end: startOffset + quoteText.length,
-        verified: true,
+        quote: primaryQuote,
+        start: 0,
+        end: primaryQuote.length,
+        verified: false,
       },
       clarifyingQuestion: null,
       quickOptions: [],
       freelancerNote: null,
       dismissed: false,
     },
-    ...template.expectedDecisions.slice(1, 5).map((decision, idx) => ({
-      id: `mock-missing-${idx + 1}`,
-      category: decision.category,
-      title: decision.title,
-      detail: TO_BE_CONFIRMED,
-      status: "missing" as const,
-      provenance: "to_be_confirmed" as const,
-      riskLevel: decision.riskLevel,
-      riskRationale: decision.riskRationale,
-      quoteSpan: null,
-      clarifyingQuestion: decision.clarifyingQuestion,
-      quickOptions: decision.quickOptions,
-      freelancerNote: null,
-      dismissed: false,
-    })),
   ];
 
+  // Add concrete domain gaps for categories not explicitly grounded in rawText
+  for (const decision of template.expectedDecisions.slice(1)) {
+    const matchedSentence = extractFirstMatchingSentence(
+      rawText,
+      decision.keywords
+    );
+
+    if (matchedSentence && matchedSentence.length >= 12) {
+      rawItems.push({
+        id: `mock-${decision.id}`,
+        category: decision.category,
+        title: decision.title,
+        detail: matchedSentence,
+        status: "confirmed",
+        provenance: "client_quoted",
+        riskLevel: "low",
+        riskRationale: "Mentioned explicitly in the client message.",
+        quoteSpan: {
+          messageIndex: 0,
+          quote: matchedSentence,
+          start: 0,
+          end: matchedSentence.length,
+          verified: false,
+        },
+        clarifyingQuestion: null,
+        quickOptions: [],
+        freelancerNote: null,
+        dismissed: false,
+      });
+    } else {
+      rawItems.push({
+        id: `mock-${decision.id}`,
+        category: decision.category,
+        title: decision.title,
+        detail: TO_BE_CONFIRMED,
+        status: "missing",
+        provenance: "to_be_confirmed",
+        riskLevel: decision.riskLevel,
+        riskRationale: decision.riskRationale,
+        quoteSpan: null,
+        clarifyingQuestion: decision.clarifyingQuestion,
+        quickOptions: [...decision.quickOptions],
+        freelancerNote: null,
+        dismissed: false,
+      });
+    }
+  }
+
+  const verified = verifyAuditItems([initialMessage], rawItems, {
+    allowedMessageIndices: [0],
+  });
+  const vagueItems = scanVagueTerms(rawText, 0, verified.items);
+  const allAuditItems = [...verified.items, ...vagueItems];
+
+  const confirmedByCategory = new Map<RequirementCategory, string[]>();
+  for (const item of allAuditItems) {
+    if (item.status === "confirmed" && !item.dismissed) {
+      const list = confirmedByCategory.get(item.category) ?? [];
+      list.push(item.detail);
+      confirmedByCategory.set(item.category, list);
+    }
+  }
+
+  const briefSummary: BriefSummary = {
+    projectTitle: `${template.label} Brief`,
+    deliverables:
+      confirmedByCategory.get("deliverables")?.join("; ") || TO_BE_CONFIRMED,
+    features: confirmedByCategory.get("features")?.join("; ") || TO_BE_CONFIRMED,
+    constraints:
+      confirmedByCategory.get("constraints")?.join("; ") || TO_BE_CONFIRMED,
+    timeline: confirmedByCategory.get("timeline")?.join("; ") || TO_BE_CONFIRMED,
+    responsibilities:
+      confirmedByCategory.get("responsibilities")?.join("; ") ||
+      TO_BE_CONFIRMED,
+    definitionOfDone:
+      confirmedByCategory.get("definition_of_done")?.join("; ") ||
+      TO_BE_CONFIRMED,
+  };
+
+  const openItems = allAuditItems.filter((i) => i.status !== "confirmed");
   const checklist: ChecklistItem[] = [
     {
       id: "chk-1",
-      title: "Review initial request & confirm core deliverables",
+      title: "Review initial client request & set up project workspace",
       category: "deliverables",
       completed: false,
       blocked: false,
@@ -105,18 +172,16 @@ export function buildMockAuditState(
       blockedReason: null,
       provenance: "client_quoted",
     },
-    {
-      id: "chk-2",
-      title: "Lock target launch date & milestone schedule",
-      category: "timeline",
+    ...openItems.slice(0, 4).map((item, idx) => ({
+      id: `chk-${idx + 2}`,
+      title: `Confirm ${item.title.toLowerCase()}`,
+      category: item.category,
       completed: false,
       blocked: true,
-      blockedByAuditItemIds: auditItems
-        .filter((i) => i.status !== "confirmed")
-        .map((i) => i.id),
-      blockedReason: "Waiting on client confirmation for missing scope details.",
-      provenance: "to_be_confirmed",
-    },
+      blockedByAuditItemIds: [item.id],
+      blockedReason: item.riskRationale,
+      provenance: "to_be_confirmed" as const,
+    })),
   ];
 
   return {
@@ -125,106 +190,277 @@ export function buildMockAuditState(
     createdAt: now,
     updatedAt: now,
     mode: "mock",
-    messages: [
-      {
-        id: "msg-0",
-        index: 0,
-        label: "Initial Request",
-        rawText,
-        timestamp: now,
-      },
-    ],
-    auditItems,
-    briefSummary: {
-      projectTitle: `${template.label} Brief`,
-      deliverables: quoteText,
-      features: TO_BE_CONFIRMED,
-      constraints: TO_BE_CONFIRMED,
-      timeline: TO_BE_CONFIRMED,
-      responsibilities: TO_BE_CONFIRMED,
-      definitionOfDone: TO_BE_CONFIRMED,
-    },
+    messages: [initialMessage],
+    auditItems: allAuditItems,
+    briefSummary,
     checklist,
-    readinessScore: computeReadiness(auditItems),
+    readinessScore: calculateReadiness(allAuditItems),
   };
 }
 
+/**
+ * Deterministic mock reconciliation builder that resolves matching gaps using
+ * real verbatim quotes from `replyText`, flags new vague terms in `replyText`,
+ * unblocks checklist items, and recalculates readiness.
+ */
 export function buildMockReconcileResult(
   currentState: BriefState,
   replyText: string
 ): ReconcileResponse {
   const now = new Date().toISOString();
   const nextIndex = currentState.messages.length;
-  const trimmedQuote = replyText.trim().slice(0, Math.min(90, replyText.trim().length));
-  const start = Math.max(0, replyText.indexOf(trimmedQuote));
+  const newMessage: ClientMessage = {
+    id: `msg-${nextIndex}`,
+    index: nextIndex,
+    label: `Client Reply #${nextIndex}`,
+    rawText: replyText,
+    timestamp: now,
+  };
+
+  const updatedMessages = [...currentState.messages, newMessage];
+  const clauses = replyText
+    .split(/(?:,|;|\n|\band\b|\.(?:\s|$))/i)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 4);
+
+  const categoryMatchKeywords: Record<RequirementCategory, string[]> = {
+    deliverables: [
+      "page",
+      "pages",
+      "figma",
+      "prototype",
+      "component",
+      "library",
+      "email",
+      "emails",
+      "deliverable",
+      "tier",
+      "tiers",
+      "screen",
+    ],
+    features: [
+      "checkout",
+      "stripe",
+      "pickup",
+      "role",
+      "roles",
+      "admin",
+      "viewer",
+      "subscription",
+      "faq",
+      "order",
+      "form",
+      "login",
+    ],
+    constraints: [
+      "desktop",
+      "1440px",
+      "mobile",
+      "budget",
+      "$",
+      "wcag",
+      "brand",
+      "tone",
+      "hosting",
+    ],
+    timeline: [
+      "june",
+      "july",
+      "august",
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "week",
+      "weeks",
+      "day",
+      "days",
+      "launch",
+      "target",
+      "demo",
+      "deadline",
+    ],
+    responsibilities: [
+      "domain",
+      "namecheap",
+      "photos",
+      "founder",
+      "provide",
+      "notes",
+      "assets",
+      "already have",
+      "ready",
+    ],
+    definition_of_done: [
+      "approval",
+      "approved",
+      "head of product",
+      "sign-off",
+      "revision",
+      "revisions",
+      "acceptance",
+    ],
+  };
 
   const resolvedItemIds: string[] = [];
-  const updatedAuditItems = currentState.auditItems.map((item) => {
+  const candidateUpdates: AuditItem[] = currentState.auditItems.map((item) => {
     if (
-      resolvedItemIds.length === 0 &&
-      !item.dismissed &&
-      (item.status === "missing" || item.status === "unclear")
+      item.dismissed ||
+      item.provenance === "freelancer_clarified" ||
+      item.status === "confirmed"
     ) {
-      resolvedItemIds.push(item.id);
-      return {
-        ...item,
-        status: "confirmed" as const,
-        provenance: "client_quoted" as const,
-        detail: trimmedQuote,
-        quoteSpan: {
-          messageIndex: nextIndex,
-          quote: trimmedQuote,
-          start,
-          end: start + trimmedQuote.length,
-          verified: true,
-        },
-        clarifyingQuestion: null,
-      };
+      return item;
     }
-    return item;
+
+    const keywords = categoryMatchKeywords[item.category] ?? [];
+    const matchingClause = clauses.find((clause) => {
+      const lower = clause.toLowerCase();
+      return keywords.some((kw) => lower.includes(kw));
+    });
+
+    const fallbackClause =
+      !matchingClause && resolvedItemIds.length === 0 ? clauses[0] : undefined;
+    const chosenQuote = matchingClause ?? fallbackClause;
+
+    if (!chosenQuote) {
+      return item;
+    }
+
+    const span = findVerifiedSpan(replyText, chosenQuote);
+    if (!span.verified) {
+      return item;
+    }
+
+    resolvedItemIds.push(item.id);
+    return {
+      ...item,
+      status: "confirmed",
+      provenance: "client_quoted",
+      detail: span.quote,
+      quoteSpan: {
+        messageIndex: nextIndex,
+        quote: span.quote,
+        start: span.start,
+        end: span.end,
+        verified: true,
+      },
+      clarifyingQuestion: null,
+    };
   });
+
+  const verified = verifyAuditItems(updatedMessages, candidateUpdates);
+  const newVagueItems = scanVagueTerms(replyText, nextIndex, verified.items);
+  const finalAuditItems = [...verified.items, ...newVagueItems];
+
+  const resolvedSet = new Set(resolvedItemIds);
+  const confirmedCategories = new Set(
+    finalAuditItems
+      .filter((i) => !i.dismissed && i.status === "confirmed")
+      .map((i) => i.category)
+  );
+  const openCategories = new Set(
+    finalAuditItems
+      .filter((i) => !i.dismissed && i.status !== "confirmed")
+      .map((i) => i.category)
+  );
 
   let unblockedChecklistCount = 0;
   const updatedChecklist = currentState.checklist.map((chk) => {
-    const remainingBlockers = chk.blockedByAuditItemIds.filter(
-      (id) => !resolvedItemIds.includes(id)
-    );
-    const shouldUnblock = chk.blocked && remainingBlockers.length === 0;
-    if (shouldUnblock) {
+    const remainingBlockers = chk.blockedByAuditItemIds.filter((id) => {
+      if (resolvedSet.has(id)) return false;
+      const target = finalAuditItems.find((a) => a.id === id);
+      return target && !target.dismissed && target.status !== "confirmed";
+    });
+
+    const canUnblock =
+      chk.blocked &&
+      remainingBlockers.length === 0 &&
+      (confirmedCategories.has(chk.category) || !openCategories.has(chk.category));
+
+    const stillBlocked =
+      remainingBlockers.length > 0 || (chk.blocked && !canUnblock);
+
+    if (chk.blocked && !stillBlocked) {
       unblockedChecklistCount += 1;
     }
+
     return {
       ...chk,
-      blocked: remainingBlockers.length > 0,
+      blocked: stillBlocked,
       blockedByAuditItemIds: remainingBlockers,
-      blockedReason: remainingBlockers.length > 0 ? chk.blockedReason : null,
+      blockedReason: stillBlocked ? chk.blockedReason : null,
       provenance:
-        remainingBlockers.length === 0 && chk.provenance === "to_be_confirmed"
+        !stillBlocked && chk.provenance === "to_be_confirmed"
           ? ("client_quoted" as const)
           : chk.provenance,
     };
   });
 
-  const stillUnresolvedCount = updatedAuditItems.filter(
+  const confirmedByCategory = new Map<RequirementCategory, string[]>();
+  for (const item of finalAuditItems) {
+    if (item.status === "confirmed" && !item.dismissed) {
+      const list = confirmedByCategory.get(item.category) ?? [];
+      list.push(item.detail);
+      confirmedByCategory.set(item.category, list);
+    }
+  }
+
+  const updatedBriefSummary: BriefSummary = {
+    projectTitle: currentState.briefSummary.projectTitle,
+    deliverables:
+      confirmedByCategory.get("deliverables")?.join("; ") ||
+      currentState.briefSummary.deliverables ||
+      TO_BE_CONFIRMED,
+    features:
+      confirmedByCategory.get("features")?.join("; ") ||
+      currentState.briefSummary.features ||
+      TO_BE_CONFIRMED,
+    constraints:
+      confirmedByCategory.get("constraints")?.join("; ") ||
+      currentState.briefSummary.constraints ||
+      TO_BE_CONFIRMED,
+    timeline:
+      confirmedByCategory.get("timeline")?.join("; ") ||
+      currentState.briefSummary.timeline ||
+      TO_BE_CONFIRMED,
+    responsibilities:
+      confirmedByCategory.get("responsibilities")?.join("; ") ||
+      currentState.briefSummary.responsibilities ||
+      TO_BE_CONFIRMED,
+    definitionOfDone:
+      confirmedByCategory.get("definition_of_done")?.join("; ") ||
+      currentState.briefSummary.definitionOfDone ||
+      TO_BE_CONFIRMED,
+  };
+
+  const stillUnresolvedCount = finalAuditItems.filter(
     (i) => !i.dismissed && (i.status === "unclear" || i.status === "missing")
   ).length;
+
+  const newItemIds = newVagueItems.map((i) => i.id);
+  const summaryParts = [
+    `${resolvedItemIds.length} gap${resolvedItemIds.length === 1 ? "" : "s"} resolved with verified quotes`,
+  ];
+  if (newVagueItems.length > 0) {
+    summaryParts.push(
+      `${newVagueItems.length} new vague term${newVagueItems.length === 1 ? "" : "s"} flagged`
+    );
+  }
+  if (unblockedChecklistCount > 0) {
+    summaryParts.push(
+      `${unblockedChecklistCount} task${unblockedChecklistCount === 1 ? "" : "s"} unblocked`
+    );
+  }
 
   const updatedState: BriefState = {
     ...currentState,
     updatedAt: now,
-    messages: [
-      ...currentState.messages,
-      {
-        id: `msg-${nextIndex}`,
-        index: nextIndex,
-        label: `Client Reply #${nextIndex}`,
-        rawText: replyText,
-        timestamp: now,
-      },
-    ],
-    auditItems: updatedAuditItems,
+    messages: updatedMessages,
+    auditItems: finalAuditItems,
+    briefSummary: updatedBriefSummary,
     checklist: updatedChecklist,
-    readinessScore: computeReadiness(updatedAuditItems),
+    readinessScore: calculateReadiness(finalAuditItems),
   };
 
   return {
@@ -232,11 +468,11 @@ export function buildMockReconcileResult(
     reconciliationSummary: {
       resolvedCount: resolvedItemIds.length,
       resolvedItemIds,
-      newlyFlaggedVagueCount: 0,
-      newItemIds: [],
+      newlyFlaggedVagueCount: newVagueItems.length,
+      newItemIds,
       unblockedChecklistCount,
       stillUnresolvedCount,
-      message: `${resolvedItemIds.length} gap(s) resolved with verified quotes.`,
+      message: summaryParts.join(" • "),
     },
   };
 }
