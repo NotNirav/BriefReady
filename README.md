@@ -10,11 +10,11 @@
    - Separates client input into **Confirmed** (`client_quoted`), **Unclear**, and **Missing** (`to_be_confirmed`) items across 6 core dimensions (`deliverables`, `features`, `constraints`, `timeline`, `responsibilities`, `definition_of_done`) and 4 project domains (`general`, `web_dev`, `ui_ux`, `content`).
    - Enforces a deterministic **Auto-Demotion Guardrail**: any `confirmed` item whose quote cannot be verified verbatim in the client's message is automatically demoted to `unclear` (`to_be_confirmed`, `quoteSpan: null`).
 2. **Interactive `/grill-me` Triage & Provenance Mode**
-   - Tracks explicit provenance across `client_quoted`, `freelancer_clarified`, and `to_be_confirmed`.
+   - Tracks explicit provenance across `client_quoted`, `freelancer_clarified`, and `to_be_confirmed`, backed by domain-tailored `quickOptions` in `src/lib/domainTemplates.ts`.
 3. **Multi-Turn Client Reply Reconciliation (`POST /api/reconcile`)**
    - Appends follow-up client replies (`Client Reply #N`), verifies resolution quotes strictly against the new reply message, flags any newly introduced vague terms, unblocks deliverables checklist items, and recalculates readiness.
-4. **Interactive Quote Highlighting & Deterministic Scope-Readiness Score**
-   - Returns exact `[start, end]` character offsets (`rawText.slice(start, end) === quote`) and computes a deterministic weighted readiness percentage (`confirmed = 1.0`, `unclear = 0.25`, `missing = 0`, excluding `dismissed` items) and `low` / `medium` / `high` risk tier.
+4. **Interactive Quote Highlighting, Readiness Score & Export Formatters**
+   - Returns exact `[start, end]` character offsets (`rawText.slice(start, end) === quote`), computes a deterministic weighted readiness percentage (`confirmed = 1.0`, `unclear = 0.25`, `missing = 0`, excluding `dismissed` items) and `low` / `medium` / `high` risk tier, and exports risk-grouped Email, punchy WhatsApp, provenance-tagged Markdown, and Plain Text briefs.
 
 ---
 
@@ -58,9 +58,27 @@ USE_MOCK_AI=false
 ```bash
 npm run dev        # Start Next.js dev server at http://localhost:3000
 npm run typecheck  # Run TypeScript check (tsc --noEmit)
-npm test           # Run Vitest suite (tests/smoke.test.ts + tests/backend-demo.test.ts)
+npm test           # Run full Vitest suite (7 test files)
 npm run build      # Production build check
 ```
+
+---
+
+## Automated QA & Test Suite
+
+| File | Scope |
+| :--- | :--- |
+| `tests/smoke.test.ts` | Phase 0 schema, presets, domain templates, exporters, and mock API contract smoke check |
+| `tests/backend-demo.test.ts` | Backend verifier, vague lexicon, readiness, repair pass, error codes, and privacy canary tests |
+| `tests/verifier.test.ts` | Exact/normalized `[start, end]` span matching, multi-message `allowedMessageIndices`, and critical auto-demotion guardrail |
+| `tests/vagueLexicon.test.ts` | 100% detection across all 15 trap terms, word boundaries, hyphen/space variants, and message-level deduplication |
+| `tests/readiness.test.ts` | Weighted readiness percentage, dismissed-item exclusion, high-risk gap overrides, and Grill Mode transitions |
+| `tests/exporters.test.ts` | Risk-grouped Email, punchy WhatsApp, provenance-tagged Markdown (`Client-Quoted` / `Freelancer-Clarified` / `To be confirmed`), and Plain Text outputs |
+| `tests/stress-corpus.test.ts` | Executes all 7 messy & adversarial cases from `docs/stress-test-cases.json` (typos, Hinglish, contradictory dates, ultra-short, rambling email, prompt injection, Unicode) |
+
+Additional QA artifacts:
+- `docs/stress-test-cases.json` — 7 real-world messy & adversarial client message test cases with follow-up replies and forbidden-fabrication checks.
+- `docs/usability-testing.md` — Structured 5-task usability testing script, scoring rubric, participant feedback template, Round 2/3 improvement log, and privacy audit log.
 
 ---
 
@@ -86,26 +104,26 @@ npm run build      # Production build check
 
 ---
 
-## Backend Module Reference (For Frontend & QA Integration)
+## Module Reference (Backend, Content & Exporters)
 
 All shared types and Zod schemas live in `src/lib/schemas.ts` and `src/lib/apiContracts.ts`.
 
 - **`src/lib/verifier.ts`**
-  - `AUTO_DEMOTION_RATIONALE`: Standard rationale suffix appended when an unverified `confirmed` item is demoted.
-  - `findVerifiedSpan(rawText: string, quote: string, preferredStart?: number): VerifiedSpanResult`
-  - `verifyAuditItems(messages: ClientMessage[], rawItems: AuditItem[], options?: { allowedMessageIndices?: number[] }): VerificationResult`
+  - `AUTO_DEMOTION_RATIONALE`, `findVerifiedSpan(...)`, `verifyAuditItems(...)`
 - **`src/lib/vagueLexicon.ts`**
-  - `VAGUE_LEXICON`: 15 curated subjective/unquantified trap terms (`modern`, `simple`, `clean`, `quickly`, `ASAP`, `fast`, `soon`, `user-friendly`, `professional`, `etc.`, `similar to`, `nice`, `good-looking`, `lightweight`, `tight`).
-  - `scanVagueTerms(rawText: string, messageIndex: number, existingItems?: AuditItem[]): AuditItem[]`
+  - `VAGUE_LEXICON` (15 curated trap terms), `scanVagueTerms(...)`
 - **`src/lib/readiness.ts`**
   - `calculateReadiness(auditItems: AuditItem[]): ReadinessScore`
 - **`src/lib/geminiClient.ts`**
-  - `runGeminiAudit(rawText: string, domain: ProjectDomain, clientOverride?: GeminiGenerateFn): Promise<BriefState>`
-  - `runGeminiReconcile(currentState: BriefState, replyText: string, clientOverride?: GeminiGenerateFn): Promise<ReconcileResponse>`
-  - `GeminiParseError`, `GeminiUnavailableError`
+  - `runGeminiAudit(...)`, `runGeminiReconcile(...)`, `GeminiParseError`, `GeminiUnavailableError`
 - **`src/lib/mockResponses.ts`**
-  - `buildMockAuditState(rawText: string, domain: ProjectDomain): BriefState`
-  - `buildMockReconcileResult(currentState: BriefState, replyText: string): ReconcileResponse`
+  - `buildMockAuditState(...)`, `buildMockReconcileResult(...)`
+- **`src/lib/samplePresets.ts`**
+  - `SAMPLE_PRESETS` (3 realistic channel presets + follow-up replies), `getSamplePresetById(id)`
+- **`src/lib/domainTemplates.ts`**
+  - `DOMAIN_TEMPLATES`, `ALL_PROJECT_DOMAINS`, `getDomainTemplate(domain)`, `getDomainDecisionByCategory(domain, category)`
+- **`src/lib/exporters.ts`**
+  - `formatProvenanceLabel(...)`, `getOpenQuestions(...)`, `formatEmailQuestions(...)`, `formatWhatsAppQuestions(...)`, `formatMarkdownBrief(...)`, `formatPlainTextBrief(...)`
 
 ---
 
@@ -115,16 +133,17 @@ All shared types and Zod schemas live in `src/lib/schemas.ts` and `src/lib/apiCo
 | :--- | :--- | :--- | :--- |
 | `main` | Shared / Lead | Phase 0 scaffold + merged Backend & AI Engine + `README.md` | Ready |
 | `feat/backend-ai` | Nirav Neve | Deterministic verifier, vague lexicon, readiness engine, Gemini client, `/api/audit`, `/api/reconcile`, `tests/backend-demo.test.ts` | Merged to `main` |
+| `feat/qa-content` | Sanika Shinde | Rich presets, 4 full domain templates, provenance-tagged exporters, 5 Vitest QA suites, `docs/stress-test-cases.json`, `docs/usability-testing.md`, `README.md` | Completed (Ready for Merge #1) |
 | `feat/frontend-ui` | Khushi Kolhe | Split-pane workspace (`src/app/page.tsx`, `src/hooks/useBriefState.ts`, 9 UI components) | Pending |
-| `feat/qa-content` | Sanika Shinde | Rich presets, domain templates, exporters, Vitest suites, stress-test cases, usability log | Pending |
 
 ---
 
-## Privacy & Zero-Storage Architecture
+## Privacy & Zero-Storage Verification
 
-- **Zero server-side persistence:** No database, file-system writes, or server-side session storage.
-- **Zero prompt/client-text logging:** Backend routes and Gemini helpers never log `rawText`, `replyText`, or client messages to `console`.
-- **No-cache headers:** All `/api/audit` and `/api/reconcile` responses include `Cache-Control: no-store`.
+- **Zero server-side persistence:** Verified via static audit across `src/` — zero database connections, zero `node:fs` / file-system writes, and zero server-side session storage.
+- **Zero prompt/client-text logging:** Verified via static scan (`0` `console.*` calls in `src/`) and canary assertions in `tests/backend-demo.test.ts` and `tests/stress-corpus.test.ts`.
+- **No-cache headers:** Both `/api/audit` and `/api/reconcile` return `Cache-Control: no-store`.
+- **Server-only API keys:** `GEMINI_API_KEY` is read strictly on the server and never exposed to browser bundles.
 - **Client-only session continuity:** Session state and **Clear Session** controls live strictly in browser `localStorage`.
 
 ---
