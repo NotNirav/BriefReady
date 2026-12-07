@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckSquare,
   FileText,
+  Flame,
   HelpCircle,
   ListChecks,
   Loader2,
@@ -19,8 +20,11 @@ import { ClientQuestionsPanel } from "@/components/ClientQuestionsPanel";
 import { DeliverablesChecklist } from "@/components/DeliverablesChecklist";
 import { DraftBriefEditor } from "@/components/DraftBriefEditor";
 import { ExportToolbar } from "@/components/ExportToolbar";
+import { GrillModeModal } from "@/components/GrillModeModal";
+import { ReadinessMeter } from "@/components/ReadinessMeter";
+import { ReplyReconcileBar } from "@/components/ReplyReconcileBar";
 import { SourcePanel } from "@/components/SourcePanel";
-import { DOMAIN_LABELS } from "@/components/StatusBadges";
+import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/StatusBadges";
 import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/apiContracts";
 import { SAMPLE_PRESETS, type SamplePreset } from "@/lib/samplePresets";
@@ -62,10 +66,15 @@ export default function HomePage() {
     activeTab,
     setActiveTab,
     isLoading,
+    isReconciling,
     error,
     clearError,
+    reconciliationSummary,
+    setReconciliationSummary,
+    grillModeOpen,
     setGrillModeOpen,
     runAudit,
+    reconcileReply,
     clearSession,
     updateAuditItem,
     updateBriefSection,
@@ -73,6 +82,8 @@ export default function HomePage() {
     updateChecklistItem,
     addChecklistItem,
     deleteChecklistItem,
+    resolveViaGrillMode,
+    queueViaGrillMode,
     dismissAuditItem,
   } = useBriefState();
 
@@ -82,20 +93,30 @@ export default function HomePage() {
 
   const stats = useMemo(() => {
     if (!state) {
-      return { gapCount: 0, openQuestionsCount: 0, checklistPending: 0 };
+      return {
+        gapCount: 0,
+        openQuestionsCount: 0,
+        checklistPending: 0,
+        openQuestions: [],
+      };
     }
     const activeAudit = state.auditItems.filter((item) => !item.dismissed);
     const gapCount = activeAudit.filter(
       (item) => item.status === "unclear" || item.status === "missing"
     ).length;
-    const openQuestionsCount = activeAudit.filter(
+    const openQuestions = activeAudit.filter(
       (item) =>
         (item.status === "unclear" || item.status === "missing") &&
         Boolean(item.clarifyingQuestion?.trim())
-    ).length;
+    );
     const checklistPending = state.checklist.filter((c) => !c.completed).length;
 
-    return { gapCount, openQuestionsCount, checklistPending };
+    return {
+      gapCount,
+      openQuestionsCount: openQuestions.length,
+      checklistPending,
+      openQuestions,
+    };
   }, [state]);
 
   const handleSubmitAudit = async (e: React.FormEvent) => {
@@ -194,7 +215,10 @@ export default function HomePage() {
             className="no-print mb-6 flex items-start justify-between gap-3 rounded-xl border border-missing-border bg-missing-bg px-4 py-3 text-sm text-missing-text"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
               <p>{error}</p>
             </div>
             <button
@@ -328,6 +352,23 @@ export default function HomePage() {
                   </button>
                 </div>
               </form>
+
+              {isLoading && (
+                <div
+                  aria-live="polite"
+                  className="mt-6 space-y-3 rounded-xl border border-warm-border bg-cream/70 p-4"
+                >
+                  <p className="text-xs font-semibold text-bronze">
+                    Verifying verbatim client quotes &amp; scanning vague
+                    scope risks...
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <div className="h-14 animate-pulse rounded-lg bg-sand" />
+                    <div className="h-14 animate-pulse rounded-lg bg-sand" />
+                    <div className="h-14 animate-pulse rounded-lg bg-sand" />
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* One-Click Sample Presets */}
@@ -396,131 +437,259 @@ export default function HomePage() {
           </div>
         ) : (
           /* Active Split-Pane Workspace */
-          <div className="space-y-5">
-            {/* Workspace Sub-header */}
-            <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-warm-border bg-paper p-4 sm:p-5">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-warm-border bg-sand px-2.5 py-0.5 text-[11px] font-semibold text-charcoal">
-                    {DOMAIN_LABELS[state.domain]}
-                  </span>
-                  <span className="rounded-full border border-warm-border bg-cream px-2.5 py-0.5 text-[11px] font-medium text-charcoal-muted">
-                    {state.mode === "mock"
-                      ? "Deterministic Mock Engine"
-                      : "Live Gemini + Verifier"}
-                  </span>
-                  <span className="text-xs font-semibold text-bronze">
-                    Readiness: {state.readinessScore.percentage}% (
-                    {state.readinessScore.riskTier.toUpperCase()} Risk)
-                  </span>
+          <>
+            <div className="no-print space-y-5">
+              {/* Workspace Sub-header + ReadinessMeter */}
+              <div className="space-y-4 rounded-2xl border border-warm-border bg-paper p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-warm-border bg-sand px-2.5 py-0.5 text-[11px] font-semibold text-charcoal">
+                        {DOMAIN_LABELS[state.domain]}
+                      </span>
+                      <span className="rounded-full border border-warm-border bg-cream px-2.5 py-0.5 text-[11px] font-medium text-charcoal-muted">
+                        {state.mode === "mock"
+                          ? "Deterministic Mock Engine"
+                          : "Live Gemini + Verifier"}
+                      </span>
+                    </div>
+                    <h1 className="text-xl font-semibold text-charcoal">
+                      {state.briefSummary.projectTitle}
+                    </h1>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {stats.gapCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setGrillModeOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-bronze px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-bronze"
+                      >
+                        <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          Start Grill Mode ({stats.gapCount}{" "}
+                          {stats.gapCount === 1 ? "gap" : "gaps"})
+                        </span>
+                      </button>
+                    )}
+                    <ExportToolbar state={state} />
+                  </div>
                 </div>
-                <h1 className="text-xl font-semibold text-charcoal">
+
+                <ReadinessMeter score={state.readinessScore} />
+              </div>
+
+              {/* 2-Column Responsive Split-Pane (38% Source / 62% Workspace) */}
+              <div className="grid gap-6 lg:grid-cols-12 items-start">
+                <div className="lg:col-span-5 xl:col-span-4">
+                  <SourcePanel
+                    messages={state.messages}
+                    highlightedSpan={highlightedSpan}
+                    onClearHighlight={() => highlightQuote(null)}
+                    replyReconcileSlot={
+                      <ReplyReconcileBar
+                        messages={state.messages}
+                        domain={state.domain}
+                        isReconciling={isReconciling}
+                        reconciliationSummary={reconciliationSummary}
+                        onDismissSummary={() => setReconciliationSummary(null)}
+                        onReconcile={reconcileReply}
+                      />
+                    }
+                  />
+                </div>
+
+                <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+                  {/* Workspace Tabs */}
+                  <div
+                    role="tablist"
+                    aria-label="Brief workspace views"
+                    className="flex flex-wrap gap-1.5 rounded-2xl border border-warm-border bg-sand/60 p-1.5"
+                  >
+                    {tabs.map((tab) => {
+                      const selected = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          role="tab"
+                          type="button"
+                          id={`tab-${tab.id}`}
+                          aria-controls={`panel-${tab.id}`}
+                          aria-selected={selected}
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`flex-1 min-w-[120px] inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-bronze ${
+                            selected
+                              ? "bg-paper text-charcoal shadow-xs border border-warm-border"
+                              : "text-charcoal-muted hover:text-charcoal"
+                          }`}
+                        >
+                          {tab.icon}
+                          <span>{tab.label}</span>
+                          {typeof tab.count === "number" && (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                                selected
+                                  ? "bg-sand text-charcoal"
+                                  : "bg-paper/70 text-charcoal-muted"
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tab Panels */}
+                  <div
+                    role="tabpanel"
+                    id={`panel-${activeTab}`}
+                    aria-labelledby={`tab-${activeTab}`}
+                    className="rounded-2xl border border-warm-border bg-paper p-5 shadow-xs"
+                  >
+                    {activeTab === "audit" && (
+                      <AuditList
+                        auditItems={state.auditItems}
+                        highlightedSpan={highlightedSpan}
+                        onHighlightQuote={highlightQuote}
+                        onUpdateItem={updateAuditItem}
+                        onDismissItem={dismissAuditItem}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                      />
+                    )}
+
+                    {activeTab === "brief" && (
+                      <DraftBriefEditor
+                        briefSummary={state.briefSummary}
+                        auditItems={state.auditItems}
+                        onUpdateSection={updateBriefSection}
+                      />
+                    )}
+
+                    {activeTab === "checklist" && (
+                      <DeliverablesChecklist
+                        checklist={state.checklist}
+                        onToggleItem={toggleChecklistItem}
+                        onUpdateItem={updateChecklistItem}
+                        onAddItem={addChecklistItem}
+                        onDeleteItem={deleteChecklistItem}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                      />
+                    )}
+
+                    {activeTab === "questions" && (
+                      <ClientQuestionsPanel
+                        state={state}
+                        onUpdateQuestion={(itemId, question) =>
+                          updateAuditItem(itemId, {
+                            clarifyingQuestion: question,
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Print-Only Ink-Friendly Client Brief */}
+            <article className="hidden print-only space-y-6 p-4 text-black">
+              <header className="border-b border-gray-300 pb-4">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-600">
+                  BriefReady Project Brief • {DOMAIN_LABELS[state.domain]}
+                </p>
+                <h1 className="mt-1 text-2xl font-bold">
                   {state.briefSummary.projectTitle}
                 </h1>
-              </div>
+                <p className="mt-1 text-sm text-gray-700">
+                  Scope Readiness: {state.readinessScore.percentage}% (
+                  {state.readinessScore.riskTier.toUpperCase()} Risk) •{" "}
+                  {state.readinessScore.confirmedCount} Confirmed /{" "}
+                  {state.readinessScore.unclearCount} Unclear /{" "}
+                  {state.readinessScore.missingCount} Missing
+                </p>
+              </header>
 
-              <ExportToolbar state={state} />
-            </div>
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold">Project Brief</h2>
+                <dl className="space-y-2 text-sm">
+                  <div>
+                    <dt className="font-semibold">Deliverables</dt>
+                    <dd>{state.briefSummary.deliverables}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Features</dt>
+                    <dd>{state.briefSummary.features}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Constraints</dt>
+                    <dd>{state.briefSummary.constraints}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Timeline</dt>
+                    <dd>{state.briefSummary.timeline}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Responsibilities</dt>
+                    <dd>{state.briefSummary.responsibilities}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Definition of Done</dt>
+                    <dd>{state.briefSummary.definitionOfDone}</dd>
+                  </div>
+                </dl>
+              </section>
 
-            {/* 2-Column Responsive Split-Pane (38% Source / 62% Workspace) */}
-            <div className="no-print grid gap-6 lg:grid-cols-12 items-start">
-              <div className="lg:col-span-5 xl:col-span-4">
-                <SourcePanel
-                  messages={state.messages}
-                  highlightedSpan={highlightedSpan}
-                  onClearHighlight={() => highlightQuote(null)}
-                />
-              </div>
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">
+                  Deliverables Checklist
+                </h2>
+                <ul className="list-disc pl-5 text-sm space-y-1">
+                  {state.checklist.map((item) => (
+                    <li key={item.id}>
+                      [{item.completed ? "x" : " "}] {item.title} (
+                      {CATEGORY_LABELS[item.category]})
+                      {item.blocked
+                        ? ` — BLOCKED: ${item.blockedReason ?? "Pending confirmation"}`
+                        : ""}
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-              <div className="lg:col-span-7 xl:col-span-8 space-y-4">
-                {/* Workspace Tabs */}
-                <div
-                  role="tablist"
-                  aria-label="Brief workspace views"
-                  className="flex flex-wrap gap-1.5 rounded-2xl border border-warm-border bg-sand/60 p-1.5"
-                >
-                  {tabs.map((tab) => {
-                    const selected = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        role="tab"
-                        type="button"
-                        aria-selected={selected}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 min-w-[120px] inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-bronze ${
-                          selected
-                            ? "bg-paper text-charcoal shadow-xs border border-warm-border"
-                            : "text-charcoal-muted hover:text-charcoal"
-                        }`}
-                      >
-                        {tab.icon}
-                        <span>{tab.label}</span>
-                        {typeof tab.count === "number" && (
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                              selected
-                                ? "bg-sand text-charcoal"
-                                : "bg-paper/70 text-charcoal-muted"
-                            }`}
-                          >
-                            {tab.count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">
+                  Open Client Questions
+                </h2>
+                {stats.openQuestions.length === 0 ? (
+                  <p className="text-sm">
+                    None — all active requirements confirmed.
+                  </p>
+                ) : (
+                  <ol className="list-decimal pl-5 text-sm space-y-1">
+                    {stats.openQuestions.map((item) => (
+                      <li key={item.id}>
+                        [{item.riskLevel.toUpperCase()}]{" "}
+                        {item.clarifyingQuestion}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </article>
 
-                {/* Tab Panels */}
-                <div
-                  role="tabpanel"
-                  className="rounded-2xl border border-warm-border bg-paper p-5 shadow-xs"
-                >
-                  {activeTab === "audit" && (
-                    <AuditList
-                      auditItems={state.auditItems}
-                      highlightedSpan={highlightedSpan}
-                      onHighlightQuote={highlightQuote}
-                      onUpdateItem={updateAuditItem}
-                      onDismissItem={dismissAuditItem}
-                      onOpenGrillMode={() => setGrillModeOpen(true)}
-                    />
-                  )}
-
-                  {activeTab === "brief" && (
-                    <DraftBriefEditor
-                      briefSummary={state.briefSummary}
-                      auditItems={state.auditItems}
-                      onUpdateSection={updateBriefSection}
-                    />
-                  )}
-
-                  {activeTab === "checklist" && (
-                    <DeliverablesChecklist
-                      checklist={state.checklist}
-                      onToggleItem={toggleChecklistItem}
-                      onUpdateItem={updateChecklistItem}
-                      onAddItem={addChecklistItem}
-                      onDeleteItem={deleteChecklistItem}
-                      onOpenGrillMode={() => setGrillModeOpen(true)}
-                    />
-                  )}
-
-                  {activeTab === "questions" && (
-                    <ClientQuestionsPanel
-                      state={state}
-                      onUpdateQuestion={(itemId, question) =>
-                        updateAuditItem(itemId, {
-                          clarifyingQuestion: question,
-                        })
-                      }
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+            {/* Interactive Grill Mode Modal */}
+            <GrillModeModal
+              open={grillModeOpen}
+              auditItems={state.auditItems}
+              readinessPercentage={state.readinessScore.percentage}
+              onClose={() => setGrillModeOpen(false)}
+              onClarify={resolveViaGrillMode}
+              onQueueForClient={queueViaGrillMode}
+              onDismiss={(itemId) => dismissAuditItem(itemId, true)}
+            />
+          </>
         )}
       </main>
     </div>
