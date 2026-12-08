@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   type ApiErrorResponse,
+  MAX_AUDIT_BODY_BYTES,
   MAX_MESSAGE_LENGTH,
 } from "@/lib/apiContracts";
 import {
@@ -11,19 +12,45 @@ import {
 import { buildMockAuditState } from "@/lib/mockResponses";
 import { AuditRequestSchema } from "@/lib/schemas";
 
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+const SECURITY_RESPONSE_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+} as const;
 
 function jsonError(
   err: ApiErrorResponse,
   status: number
 ): NextResponse<ApiErrorResponse> {
-  return NextResponse.json(err, { status, headers: NO_STORE_HEADERS });
+  return NextResponse.json(err, { status, headers: SECURITY_RESPONSE_HEADERS });
 }
 
 export async function POST(request: Request) {
+  let rawBodyText: string;
+  try {
+    rawBodyText = await request.text();
+  } catch {
+    return jsonError(
+      {
+        error: "Unable to read request body.",
+        code: "INVALID_JSON",
+      },
+      400
+    );
+  }
+
+  if (new TextEncoder().encode(rawBodyText).length > MAX_AUDIT_BODY_BYTES) {
+    return jsonError(
+      {
+        error: "Request payload exceeds maximum allowed size.",
+        code: "INPUT_TOO_LONG",
+      },
+      413
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBodyText);
   } catch {
     return jsonError(
       {
@@ -72,7 +99,7 @@ export async function POST(request: Request) {
     );
     return NextResponse.json(mockState, {
       status: 200,
-      headers: NO_STORE_HEADERS,
+      headers: SECURITY_RESPONSE_HEADERS,
     });
   }
 
@@ -83,13 +110,14 @@ export async function POST(request: Request) {
     );
     return NextResponse.json(liveState, {
       status: 200,
-      headers: NO_STORE_HEADERS,
+      headers: SECURITY_RESPONSE_HEADERS,
     });
   } catch (error) {
     if (error instanceof GeminiParseError) {
       return jsonError(
         {
-          error: error.message,
+          error:
+            "AI response could not be validated after a repair pass. Please retry.",
           code: "AI_PARSE_ERROR",
         },
         422
@@ -98,7 +126,8 @@ export async function POST(request: Request) {
     if (error instanceof GeminiUnavailableError) {
       return jsonError(
         {
-          error: error.message,
+          error:
+            "AI service is temporarily unavailable. Please retry or switch to mock mode.",
           code: "AI_UNAVAILABLE",
         },
         503
