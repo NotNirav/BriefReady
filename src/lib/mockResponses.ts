@@ -14,6 +14,12 @@ import type {
 import { scanVagueTerms, VAGUE_LEXICON } from "./vagueLexicon";
 import { findVerifiedSpan, verifyAuditItems } from "./verifier";
 
+function containsVagueTrap(text: string): boolean {
+  return VAGUE_LEXICON.some((entry) =>
+    new RegExp(entry.pattern, "i").test(text)
+  );
+}
+
 function extractFirstMatchingSentence(
   rawText: string,
   keywords: string[]
@@ -24,12 +30,54 @@ function extractFirstMatchingSentence(
     .filter(Boolean);
 
   for (const seg of segments) {
+    if (containsVagueTrap(seg)) {
+      continue;
+    }
     const lower = seg.toLowerCase();
     if (keywords.some((kw) => lower.includes(kw))) {
       return seg;
     }
   }
   return null;
+}
+
+function extractConcreteLeadQuote(rawText: string): string {
+  const firstClause =
+    rawText
+      .trim()
+      .split(/[\n.!?]/)[0]
+      ?.trim() || rawText.trim();
+
+  let earliestVagueIdx = firstClause.length;
+  for (const entry of VAGUE_LEXICON) {
+    const match = new RegExp(entry.pattern, "i").exec(firstClause);
+    if (match && match.index !== undefined && match.index < earliestVagueIdx) {
+      earliestVagueIdx = match.index;
+    }
+  }
+
+  const trimmedLead = firstClause
+    .slice(0, earliestVagueIdx)
+    .replace(/[\s,;:\-]+$/g, "")
+    .trim();
+
+  if (trimmedLead.length >= 12) {
+    return trimmedLead.slice(0, Math.min(95, trimmedLead.length));
+  }
+
+  // Fallback to a non-vague subsequent sentence if the opening clause starts with a vague word
+  const segments = rawText
+    .split(/(?<=[.!?\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const concreteSegment = segments.find(
+    (seg) => seg.length >= 12 && !containsVagueTrap(seg)
+  );
+  if (concreteSegment) {
+    return concreteSegment.slice(0, Math.min(95, concreteSegment.length));
+  }
+
+  return firstClause.slice(0, Math.min(95, firstClause.length));
 }
 
 /**
@@ -50,12 +98,7 @@ export function buildMockAuditState(
     timestamp: now,
   };
 
-  const firstClause =
-    rawText
-      .trim()
-      .split(/[\n.!?]/)[0]
-      ?.trim() || rawText.trim();
-  const primaryQuote = firstClause.slice(0, Math.min(95, firstClause.length));
+  const primaryQuote = extractConcreteLeadQuote(rawText);
 
   const rawItems: AuditItem[] = [
     {
