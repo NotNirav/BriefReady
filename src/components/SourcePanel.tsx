@@ -115,7 +115,7 @@ export function SourcePanel({
             <button
               type="button"
               onClick={onClearHighlight}
-              className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-bronze hover:bg-sand focus-visible:outline-2 focus-visible:outline-bronze"
+              className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-[#96522F] hover:bg-sand focus-visible:outline-2 focus-visible:outline-bronze"
             >
               Clear
             </button>
@@ -135,7 +135,7 @@ export function SourcePanel({
               className="rounded-xl border border-warm-border bg-cream/55 p-4 transition-colors"
             >
               <header className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-bronze">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#96522F]">
                   <span>{msg.label}</span>
                 </span>
                 <time

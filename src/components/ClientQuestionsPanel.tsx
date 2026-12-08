@@ -225,7 +225,7 @@ export function ClientQuestionsPanel({
           <button
             type="button"
             onClick={handleCopyFormatted}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-bronze px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-bronze"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#96522F] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#7F4324] focus-visible:outline-2 focus-visible:outline-[#96522F]"
           >
             {copied ? (
               <>

@@ -134,7 +134,7 @@ export function DraftBriefEditor({
               <FileText className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-bronze">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#96522F]">
                 Fact-Only Draft Brief
               </p>
               {editingField === "projectTitle" ? (

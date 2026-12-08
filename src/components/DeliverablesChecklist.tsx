@@ -204,7 +204,7 @@ export function DeliverablesChecklist({
                 <button
                   type="button"
                   onClick={() => onUpdateItem(item.id, { blocked: false })}
-                  className="rounded-lg border border-warm-border bg-paper px-2 py-1 text-[11px] font-medium text-charcoal-muted hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+                  className="rounded-lg border border-warm-border bg-paper px-2 py-1 text-[11px] font-medium text-charcoal-muted hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
                 >
                   Unblock
                 </button>
@@ -249,7 +249,7 @@ export function DeliverablesChecklist({
           <button
             type="button"
             onClick={onOpenGrillMode}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-bronze/40 bg-paper px-3 py-1.5 text-xs font-semibold text-bronze hover:bg-cream focus-visible:outline-2 focus-visible:outline-bronze"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-bronze/40 bg-paper px-3 py-1.5 text-xs font-semibold text-[#96522F] hover:bg-cream focus-visible:outline-2 focus-visible:outline-bronze"
           >
             <Flame className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Resolve Blockers</span>

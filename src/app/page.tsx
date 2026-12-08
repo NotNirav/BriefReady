@@ -242,7 +242,7 @@ export default function HomePage() {
           <div className="mx-auto max-w-5xl space-y-8">
             <section className="rounded-2xl border border-warm-border bg-paper p-6 shadow-xs sm:p-8">
               <div className="max-w-2xl space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-widest text-bronze">
+                <p className="text-xs font-semibold uppercase tracking-widest text-[#96522F]">
                   Stage 1 • Client Message Audit
                 </p>
                 <h1 className="text-2xl font-semibold tracking-tight text-charcoal sm:text-3xl">
@@ -358,7 +358,7 @@ export default function HomePage() {
                   aria-live="polite"
                   className="mt-6 space-y-3 rounded-xl border border-warm-border bg-cream/70 p-4"
                 >
-                  <p className="text-xs font-semibold text-bronze">
+                  <p className="text-xs font-semibold text-[#96522F]">
                     Verifying verbatim client quotes &amp; scanning vague
                     scope risks...
                   </p>
@@ -413,7 +413,7 @@ export default function HomePage() {
                         type="button"
                         disabled={isLoading}
                         onClick={() => handleRunPreset(preset)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-bronze px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#96522F] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#7F4324] disabled:opacity-50"
                       >
                         <span>Load &amp; Audit</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -463,7 +463,7 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={() => setGrillModeOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-bronze px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-bronze"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#96522F] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#7F4324] focus-visible:outline-2 focus-visible:outline-[#96522F]"
                       >
                         <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>
@@ -504,6 +504,21 @@ export default function HomePage() {
                   <div
                     role="tablist"
                     aria-label="Brief workspace views"
+                    onKeyDown={(e) => {
+                      const idx = tabs.findIndex((t) => t.id === activeTab);
+                      if (idx === -1) return;
+                      if (e.key === "ArrowRight") {
+                        e.preventDefault();
+                        const next = tabs[(idx + 1) % tabs.length];
+                        setActiveTab(next.id);
+                        document.getElementById(`tab-${next.id}`)?.focus();
+                      } else if (e.key === "ArrowLeft") {
+                        e.preventDefault();
+                        const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+                        setActiveTab(prev.id);
+                        document.getElementById(`tab-${prev.id}`)?.focus();
+                      }
+                    }}
                     className="flex flex-wrap gap-1.5 rounded-2xl border border-warm-border bg-sand/60 p-1.5"
                   >
                     {tabs.map((tab) => {
@@ -548,6 +563,17 @@ export default function HomePage() {
                     aria-labelledby={`tab-${activeTab}`}
                     className="rounded-2xl border border-warm-border bg-paper p-5 shadow-xs"
                   >
+                    {isReconciling && (
+                      <div
+                        aria-live="polite"
+                        className="mb-4 flex items-center gap-2.5 rounded-xl border border-warm-border bg-cream px-3.5 py-2.5 text-xs font-medium text-[#96522F]"
+                      >
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>
+                          Reconciling client reply &amp; verifying new verbatim quotes...
+                        </span>
+                      </div>
+                    )}
                     {activeTab === "audit" && (
                       <AuditList
                         auditItems={state.auditItems}

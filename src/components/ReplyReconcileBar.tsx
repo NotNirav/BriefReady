@@ -95,7 +95,7 @@ export function ReplyReconcileBar({
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-warm-border bg-paper px-3.5 py-2.5 text-xs font-semibold text-charcoal transition hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-warm-border bg-paper px-3.5 py-2.5 text-xs font-semibold text-charcoal transition hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
       >
         <span className="inline-flex items-center gap-2">
           <MessageSquarePlus className="h-4 w-4 text-bronze" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function ReplyReconcileBar({
               <button
                 type="button"
                 onClick={() => setReplyText(matchingSampleReply)}
-                className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-cream px-2 py-1 text-[11px] font-medium text-bronze hover:border-bronze"
+                className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-cream px-2 py-1 text-[11px] font-medium text-[#96522F] hover:border-[#96522F]"
               >
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 <span>Load Sample Reply</span>
@@ -156,7 +156,7 @@ export function ReplyReconcileBar({
             <button
               type="submit"
               disabled={isReconciling || !replyText.trim() || isOverLimit}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-bronze px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#96522F] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#7F4324] disabled:cursor-not-allowed disabled:opacity-45"
             >
               {isReconciling ? (
                 <>

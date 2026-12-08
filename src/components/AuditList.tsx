@@ -171,7 +171,7 @@ export function AuditList({
           <button
             type="button"
             onClick={onOpenGrillMode}
-            className="inline-flex items-center gap-2 rounded-xl bg-bronze px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#96522F] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#7F4324] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#96522F]"
           >
             <Flame className="h-4 w-4" aria-hidden="true" />
             <span>Start Grill Mode ({gapCount} {gapCount === 1 ? "gap" : "gaps"})</span>
@@ -263,7 +263,7 @@ export function AuditList({
                           onHighlightQuote(item.quoteSpan, item.id, item.status)
                         }
                         title="Highlight verbatim quote in Source Thread"
-                        className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-cream px-2 py-1 text-xs font-medium text-charcoal hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+                        className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-cream px-2 py-1 text-xs font-medium text-charcoal hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
                       >
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Locate</span>

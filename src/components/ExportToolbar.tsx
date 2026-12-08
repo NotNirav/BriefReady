@@ -67,7 +67,7 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
       <button
         type="button"
         onClick={() => copyText("questions", formatEmailQuestions(state))}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
       >
         {copiedKey === "questions" ? (
           <Check className="h-3.5 w-3.5 text-confirmed-text" aria-hidden="true" />
@@ -82,7 +82,7 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
       <button
         type="button"
         onClick={() => copyText("markdown", formatMarkdownBrief(state))}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
       >
         {copiedKey === "markdown" ? (
           <Check className="h-3.5 w-3.5 text-confirmed-text" aria-hidden="true" />
@@ -103,7 +103,7 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
             "text/markdown;charset=utf-8"
           )
         }
-        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
         <span>.md</span>
@@ -118,7 +118,7 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
             "text/plain;charset=utf-8"
           )
         }
-        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal transition hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
       >
         <FileText className="h-3.5 w-3.5" aria-hidden="true" />
         <span>.txt</span>

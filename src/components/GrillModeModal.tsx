@@ -182,7 +182,7 @@ export function GrillModeModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-warm-border bg-sand/70 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-bronze text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#96522F] text-white">
               <Flame className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -353,11 +353,12 @@ export function GrillModeModal({
                       <button
                         key={opt}
                         type="button"
+                        aria-pressed={answerText === opt}
                         onClick={() => setAnswerText(opt)}
-                        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-bronze ${
+                        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-[#96522F] ${
                           answerText === opt
-                            ? "border-bronze bg-bronze text-white"
-                            : "border-warm-border bg-cream text-charcoal hover:border-bronze"
+                            ? "border-[#96522F] bg-[#96522F] text-white"
+                            : "border-warm-border bg-cream text-charcoal hover:border-[#96522F]"
                         }`}
                       >
                         {opt}
