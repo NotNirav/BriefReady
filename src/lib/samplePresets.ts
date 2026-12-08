@@ -66,6 +66,24 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
   },
 ];
 
+export const STRESS_DEMO_PRESET: SamplePreset = {
+  id: "contradictory-hinglish-web",
+  label: "Contradictions & Hinglish Stress Demo",
+  channel: "WhatsApp / Mixed",
+  domain: "web_dev",
+  clientPersona: "D2C Founder Switching Deadlines Mid-Thread",
+  description:
+    "Demonstrates deterministic conflict detection across competing dates, tight budget vs. Stripe e-commerce scope, and Hinglish phrasing.",
+  expectedVagueSignals: ["modern", "simple", "tight", "ASAP"],
+  rawText:
+    "Bhai we need a modern & simple e-commerce site with Stripe checkout and user accounts ASAP. Target launch next Friday rakhna, wait actually launch 28 June ko move karna. Budget is tight so keep everything clean.",
+  sampleFollowUpReply:
+    "Let's lock 28 June as the hard launch date, 5 pages total, and keep Stripe checkout for 12 core products with a fixed $1,800 budget cap.",
+};
+
 export function getSamplePresetById(id: string): SamplePreset | undefined {
+  if (id === STRESS_DEMO_PRESET.id) {
+    return STRESS_DEMO_PRESET;
+  }
   return SAMPLE_PRESETS.find((preset) => preset.id === id);
 }

@@ -1,6 +1,10 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { TO_BE_CONFIRMED } from "./apiContracts";
+import {
+  contradictionsToAuditItems,
+  detectContradictions,
+} from "./contradictions";
 import { getDomainTemplate } from "./domainTemplates";
 import { calculateReadiness } from "./readiness";
 import {
@@ -622,7 +626,12 @@ export async function runGeminiAudit(
   }
 
   const vagueItems = scanVagueTerms(rawText, 0, verification.items);
-  const allAuditItems = [...verification.items, ...vagueItems];
+  const preConflictItems = [...verification.items, ...vagueItems];
+  const conflictItems = contradictionsToAuditItems(
+    detectContradictions([initialMessage]),
+    preConflictItems
+  );
+  const allAuditItems = [...preConflictItems, ...conflictItems];
   const briefSummary = enforceBriefSummaryFacts(
     parsed.data.briefSummary,
     allAuditItems
@@ -874,11 +883,17 @@ export async function runGeminiReconcile(
 
   const preLexiconMerged = [...updatedExistingAuditItems, ...dedupedNewItems];
   const newVagueItems = scanVagueTerms(replyText, nextIndex, preLexiconMerged);
-  const finalAuditItems = [...preLexiconMerged, ...newVagueItems];
+  const preConflictMerged = [...preLexiconMerged, ...newVagueItems];
+  const newConflictItems = contradictionsToAuditItems(
+    detectContradictions(updatedMessages),
+    preConflictMerged
+  );
+  const finalAuditItems = [...preConflictMerged, ...newConflictItems];
 
   const newItemIds = [
     ...dedupedNewItems.map((i) => i.id),
     ...newVagueItems.map((i) => i.id),
+    ...newConflictItems.map((i) => i.id),
   ];
   const newlyFlaggedVagueCount =
     dedupedNewItems.filter((i) => i.status === "unclear").length +

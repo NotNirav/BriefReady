@@ -22,6 +22,28 @@ import {
 } from "@/lib/schemas";
 
 export const BRIEFREADY_STORAGE_KEY = "briefready_session_v1";
+export const BRIEFREADY_HISTORY_KEY = "briefready_history_v1";
+export const MAX_SAVED_BRIEFS = 10;
+export const MAX_UNDO_STEPS = 30;
+
+export function upsertSavedBrief(
+  history: BriefState[],
+  next: BriefState,
+  maxItems: number = MAX_SAVED_BRIEFS
+): BriefState[] {
+  const filtered = history.filter((item) => item.id !== next.id);
+  const sorted = [next, ...filtered].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+  return sorted.slice(0, maxItems);
+}
+
+export function removeSavedBrief(
+  history: BriefState[],
+  id: string
+): BriefState[] {
+  return history.filter((item) => item.id !== id);
+}
 
 export type WorkspaceTab = "audit" | "brief" | "checklist" | "questions";
 
@@ -352,6 +374,10 @@ async function parseErrorMessage(response: Response): Promise<string> {
 
 export function useBriefState() {
   const [state, setState] = useState<BriefState | null>(null);
+  const [savedBriefs, setSavedBriefs] = useState<BriefState[]>([]);
+  const [isSharedSnapshot, setIsSharedSnapshot] = useState(false);
+  const [past, setPast] = useState<BriefState[]>([]);
+  const [future, setFuture] = useState<BriefState[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [highlightedSpan, setHighlightedSpan] =
     useState<HighlightedSpan | null>(null);
@@ -363,15 +389,29 @@ export function useBriefState() {
     useState<ReconciliationSummary | null>(null);
   const [grillModeOpen, setGrillModeOpen] = useState(false);
 
-  // Restore session from localStorage on client mount
+  // Restore session & saved workspace history from localStorage on client mount
   useEffect(() => {
     try {
+      const rawHistory = window.localStorage.getItem(BRIEFREADY_HISTORY_KEY);
+      if (rawHistory) {
+        const parsedHist = JSON.parse(rawHistory);
+        if (Array.isArray(parsedHist)) {
+          const validHistory = parsedHist
+            .map((entry) => BriefStateSchema.safeParse(entry))
+            .filter((res) => res.success)
+            .map((res) => res.data)
+            .slice(0, MAX_SAVED_BRIEFS);
+          setSavedBriefs(validHistory);
+        }
+      }
+
       const saved = window.localStorage.getItem(BRIEFREADY_STORAGE_KEY);
       if (saved) {
         const parsedJson = JSON.parse(saved);
         const validated = BriefStateSchema.safeParse(parsedJson);
         if (validated.success) {
           setState(validated.data);
+          setSavedBriefs((prev) => upsertSavedBrief(prev, validated.data));
         } else {
           window.localStorage.removeItem(BRIEFREADY_STORAGE_KEY);
         }
@@ -387,22 +427,34 @@ export function useBriefState() {
     }
   }, []);
 
-  // Persist session changes automatically to localStorage
+  // Persist session changes automatically to localStorage (unless viewing a read-only shared snapshot)
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || isSharedSnapshot) return;
     try {
       if (state) {
         window.localStorage.setItem(
           BRIEFREADY_STORAGE_KEY,
           JSON.stringify(state)
         );
+        setSavedBriefs((prev) => {
+          const next = upsertSavedBrief(prev, state);
+          try {
+            window.localStorage.setItem(
+              BRIEFREADY_HISTORY_KEY,
+              JSON.stringify(next)
+            );
+          } catch {
+            // ignore storage quota errors
+          }
+          return next;
+        });
       } else {
         window.localStorage.removeItem(BRIEFREADY_STORAGE_KEY);
       }
     } catch {
       // ignore storage quota errors
     }
-  }, [state, hydrated]);
+  }, [state, hydrated, isSharedSnapshot]);
 
   const highlightQuote = useCallback(
     (span: QuoteSpan | null, itemId?: string, status?: RequirementStatus) => {
@@ -424,6 +476,9 @@ export function useBriefState() {
 
   const clearSession = useCallback(() => {
     setState(null);
+    setPast([]);
+    setFuture([]);
+    setIsSharedSnapshot(false);
     setHighlightedSpan(null);
     setReconciliationSummary(null);
     setError(null);
@@ -435,6 +490,109 @@ export function useBriefState() {
       // ignore storage errors
     }
   }, []);
+
+  const commitWithHistory = useCallback(
+    (updater: (prev: BriefState) => BriefState) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (next === prev) return prev;
+        setPast((history) => [...history.slice(-(MAX_UNDO_STEPS - 1)), prev]);
+        setFuture([]);
+        return next;
+      });
+    },
+    []
+  );
+
+  const undo = useCallback(() => {
+    setPast((prevPast) => {
+      if (prevPast.length === 0 || !state) return prevPast;
+      const previous = prevPast[prevPast.length - 1];
+      setFuture((prevFuture) => [state, ...prevFuture.slice(0, MAX_UNDO_STEPS - 1)]);
+      setState(previous);
+      setHighlightedSpan(null);
+      return prevPast.slice(0, -1);
+    });
+  }, [state]);
+
+  const redo = useCallback(() => {
+    setFuture((prevFuture) => {
+      if (prevFuture.length === 0 || !state) return prevFuture;
+      const [next, ...rest] = prevFuture;
+      setPast((prevPast) => [...prevPast.slice(-(MAX_UNDO_STEPS - 1)), state]);
+      setState(next);
+      setHighlightedSpan(null);
+      return rest;
+    });
+  }, [state]);
+
+  const loadImportedState = useCallback(
+    (imported: BriefState, options?: { readOnlySnapshot?: boolean }) => {
+      setPast([]);
+      setFuture([]);
+      setError(null);
+      setReconciliationSummary(null);
+      setHighlightedSpan(null);
+      setGrillModeOpen(false);
+      setActiveTab("audit");
+      setIsSharedSnapshot(Boolean(options?.readOnlySnapshot));
+      setState(imported);
+    },
+    []
+  );
+
+  const cloneSnapshotToEditable = useCallback(() => {
+    setIsSharedSnapshot(false);
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            id: `brief_${Date.now()}`,
+            updatedAt: new Date().toISOString(),
+          }
+        : prev
+    );
+  }, []);
+
+  const switchSavedBrief = useCallback(
+    (id: string): boolean => {
+      const target = savedBriefs.find((b) => b.id === id);
+      if (!target) return false;
+      setIsSharedSnapshot(false);
+      setPast([]);
+      setFuture([]);
+      setError(null);
+      setReconciliationSummary(null);
+      setHighlightedSpan(null);
+      setGrillModeOpen(false);
+      setActiveTab("audit");
+      setState(target);
+      return true;
+    },
+    [savedBriefs]
+  );
+
+  const deleteSavedBrief = useCallback(
+    (id: string) => {
+      setSavedBriefs((prev) => {
+        const next = removeSavedBrief(prev, id);
+        try {
+          window.localStorage.setItem(
+            BRIEFREADY_HISTORY_KEY,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+      if (state?.id === id) {
+        clearSession();
+      }
+    },
+    [state?.id, clearSession]
+  );
 
   const runAudit = useCallback(
     async (rawText: string, domain: ProjectDomain): Promise<boolean> => {
@@ -463,6 +621,9 @@ export function useBriefState() {
           return false;
         }
 
+        setIsSharedSnapshot(false);
+        setPast([]);
+        setFuture([]);
         setState(validated.data);
         setActiveTab("audit");
         return true;
@@ -502,6 +663,8 @@ export function useBriefState() {
           return null;
         }
 
+        setPast((prevPast) => [...prevPast.slice(-(MAX_UNDO_STEPS - 1)), state]);
+        setFuture([]);
         setState(validated.data.updatedState);
         setReconciliationSummary(validated.data.reconciliationSummary);
         setHighlightedSpan(null);
@@ -523,82 +686,80 @@ export function useBriefState() {
       itemId: string,
       patch: Parameters<typeof applyAuditItemUpdate>[2]
     ) => {
-      setState((prev) => (prev ? applyAuditItemUpdate(prev, itemId, patch) : prev));
+      commitWithHistory((prev) => applyAuditItemUpdate(prev, itemId, patch));
     },
-    []
+    [commitWithHistory]
   );
 
   const updateBriefSection = useCallback(
     (section: keyof BriefSummary, value: string) => {
-      setState((prev) =>
-        prev ? applyBriefSectionUpdate(prev, section, value) : prev
-      );
+      commitWithHistory((prev) => applyBriefSectionUpdate(prev, section, value));
     },
-    []
+    [commitWithHistory]
   );
 
-  const toggleChecklistItem = useCallback((checklistId: string) => {
-    setState((prev) =>
-      prev ? applyChecklistToggle(prev, checklistId) : prev
-    );
-  }, []);
+  const toggleChecklistItem = useCallback(
+    (checklistId: string) => {
+      commitWithHistory((prev) => applyChecklistToggle(prev, checklistId));
+    },
+    [commitWithHistory]
+  );
 
   const updateChecklistItem = useCallback(
     (
       checklistId: string,
       patch: Parameters<typeof applyChecklistUpdate>[2]
     ) => {
-      setState((prev) =>
-        prev ? applyChecklistUpdate(prev, checklistId, patch) : prev
+      commitWithHistory((prev) =>
+        applyChecklistUpdate(prev, checklistId, patch)
       );
     },
-    []
+    [commitWithHistory]
   );
 
   const addChecklistItem = useCallback(
     (title: string, category: RequirementCategory) => {
-      setState((prev) =>
-        prev ? applyChecklistAdd(prev, title, category) : prev
-      );
+      commitWithHistory((prev) => applyChecklistAdd(prev, title, category));
     },
-    []
+    [commitWithHistory]
   );
 
-  const deleteChecklistItem = useCallback((checklistId: string) => {
-    setState((prev) =>
-      prev ? applyChecklistDelete(prev, checklistId) : prev
-    );
-  }, []);
+  const deleteChecklistItem = useCallback(
+    (checklistId: string) => {
+      commitWithHistory((prev) => applyChecklistDelete(prev, checklistId));
+    },
+    [commitWithHistory]
+  );
 
   const resolveViaGrillMode = useCallback(
     (itemId: string, answerText: string) => {
-      setState((prev) =>
-        prev ? applyGrillClarify(prev, itemId, answerText) : prev
-      );
+      commitWithHistory((prev) => applyGrillClarify(prev, itemId, answerText));
     },
-    []
+    [commitWithHistory]
   );
 
   const queueViaGrillMode = useCallback(
     (itemId: string, customQuestion?: string) => {
-      setState((prev) =>
-        prev ? applyGrillQueueQuestion(prev, itemId, customQuestion) : prev
+      commitWithHistory((prev) =>
+        applyGrillQueueQuestion(prev, itemId, customQuestion)
       );
     },
-    []
+    [commitWithHistory]
   );
 
   const dismissAuditItem = useCallback(
     (itemId: string, dismissed = true) => {
-      setState((prev) =>
-        prev ? applyAuditItemDismiss(prev, itemId, dismissed) : prev
-      );
+      commitWithHistory((prev) => applyAuditItemDismiss(prev, itemId, dismissed));
     },
-    []
+    [commitWithHistory]
   );
 
   return {
     state,
+    savedBriefs,
+    isSharedSnapshot,
+    canUndo: past.length > 0,
+    canRedo: future.length > 0,
     hydrated,
     highlightedSpan,
     setHighlightedSpan,
@@ -616,6 +777,12 @@ export function useBriefState() {
     runAudit,
     reconcileReply,
     clearSession,
+    undo,
+    redo,
+    loadImportedState,
+    cloneSnapshotToEditable,
+    switchSavedBrief,
+    deleteSavedBrief,
     updateAuditItem,
     updateBriefSection,
     toggleChecklistItem,

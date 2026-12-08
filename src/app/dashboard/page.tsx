@@ -5,13 +5,19 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckSquare,
+  CopyCheck,
   FileText,
   Flame,
+  FolderOpen,
   HelpCircle,
+  Link2,
   ListChecks,
   Loader2,
   Plus,
+  Redo2,
   RotateCcw,
+  Undo2,
+  Upload,
   X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +25,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AuditList } from "@/components/AuditList";
 import { BrandMark } from "@/components/BrandMark";
 import { ClientQuestionsPanel } from "@/components/ClientQuestionsPanel";
+import { ContradictionsBanner } from "@/components/ContradictionsBanner";
 import { DeliverablesChecklist } from "@/components/DeliverablesChecklist";
 import { DraftBriefEditor } from "@/components/DraftBriefEditor";
 import { ExportToolbar } from "@/components/ExportToolbar";
@@ -30,15 +37,22 @@ import {
 import { ReplyReconcileBar } from "@/components/ReplyReconcileBar";
 import { SourcePanel } from "@/components/SourcePanel";
 import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/StatusBadges";
+import { WorkspaceHistoryDrawer } from "@/components/WorkspaceHistoryDrawer";
 import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/apiContracts";
 import { consumePendingAudit } from "@/lib/pendingAudit";
 import {
   getSamplePresetById,
   SAMPLE_PRESETS,
+  STRESS_DEMO_PRESET,
   type SamplePreset,
 } from "@/lib/samplePresets";
 import type { ProjectDomain } from "@/lib/schemas";
+import {
+  decodeSnapshotHash,
+  parseImportedBriefJson,
+  SNAPSHOT_HASH_PREFIX,
+} from "@/lib/snapshot";
 
 const DOMAIN_OPTIONS: Array<{ value: ProjectDomain; label: string }> = [
   { value: "web_dev", label: "Web Development" },
@@ -65,6 +79,10 @@ function DashboardStudioInner() {
 
   const {
     state,
+    savedBriefs,
+    isSharedSnapshot,
+    canUndo,
+    canRedo,
     hydrated,
     highlightedSpan,
     highlightQuote,
@@ -81,6 +99,12 @@ function DashboardStudioInner() {
     runAudit,
     reconcileReply,
     clearSession,
+    undo,
+    redo,
+    loadImportedState,
+    cloneSnapshotToEditable,
+    switchSavedBrief,
+    deleteSavedBrief,
     updateAuditItem,
     updateBriefSection,
     toggleChecklistItem,
@@ -97,7 +121,11 @@ function DashboardStudioInner() {
     useState<ProjectDomain>("web_dev");
   const [auditFilter, setAuditFilter] = useState<AuditStageFilter>("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const autoTriggerRef = useRef<string | null>(null);
+  const snapshotLoadedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -105,6 +133,56 @@ function DashboardStudioInner() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2800);
   };
+
+  // Decode zero-server #snapshot= URL fragment if opened from a shared client link
+  useEffect(() => {
+    if (!hydrated || snapshotLoadedRef.current) return;
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash;
+    if (!hash.startsWith(SNAPSHOT_HASH_PREFIX)) return;
+    snapshotLoadedRef.current = true;
+    const decoded = decodeSnapshotHash(hash);
+    if (decoded.ok) {
+      loadImportedState(decoded.state, { readOnlySnapshot: true });
+      setImportError(null);
+    } else {
+      setImportError(decoded.error);
+    }
+  }, [hydrated, loadImportedState]);
+
+  // Global Ctrl+Z / Ctrl+Shift+Z Undo/Redo (never intercepts typing inside inputs)
+  useEffect(() => {
+    if (!state) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) {
+        if (canUndo) {
+          e.preventDefault();
+          undo();
+          showToast("Undid last studio edit");
+        }
+      } else if ((key === "z" && e.shiftKey) || key === "y") {
+        if (canRedo) {
+          e.preventDefault();
+          redo();
+          showToast("Redid studio edit");
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [state, canUndo, canRedo, undo, redo]);
 
   // Auto-run incoming ?preset=<id> or ?pending=1 payload from the Landing Page
   useEffect(() => {
@@ -154,9 +232,33 @@ function DashboardStudioInner() {
   const activePresetId = useMemo(() => {
     if (!state) return "custom";
     const initialRaw = state.messages[0]?.rawText.trim() ?? "";
-    const matched = SAMPLE_PRESETS.find((p) => p.rawText.trim() === initialRaw);
+    const matched = [STRESS_DEMO_PRESET, ...SAMPLE_PRESETS].find(
+      (p) => p.rawText.trim() === initialRaw
+    );
     return matched ? matched.id : "custom";
   }, [state]);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseImportedBriefJson(text);
+      if (!parsed.ok) {
+        setImportError(parsed.error);
+        return;
+      }
+      setImportError(null);
+      loadImportedState(parsed.state, { readOnlySnapshot: false });
+      if (window.location.hash.startsWith(SNAPSHOT_HASH_PREFIX)) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      showToast(`Imported ${parsed.state.briefSummary.projectTitle}`);
+    } catch {
+      setImportError("Could not read selected snapshot file.");
+    }
+  };
 
   const stats = useMemo(() => {
     if (!state) {
@@ -319,8 +421,48 @@ function DashboardStudioInner() {
             )}
           </div>
 
-          {/* Right Controls: Live Demo Scenario Switcher + New Brief */}
+          {/* Right Controls: Undo/Redo + Saved Briefs + Scenario Switcher + Reset */}
           <div className="flex items-center gap-2">
+            {state && (
+              <div className="hidden sm:inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-white p-0.5 shadow-[var(--shadow-xs)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    undo();
+                    showToast("Undid last studio edit");
+                  }}
+                  disabled={!canUndo}
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo last studio edit"
+                  className="rounded-full p-1.5 text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-canvas)] disabled:opacity-35 disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    redo();
+                    showToast("Redid studio edit");
+                  }}
+                  disabled={!canRedo}
+                  title="Redo (Ctrl+Shift+Z)"
+                  aria-label="Redo last studio edit"
+                  className="rounded-full p-1.5 text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-canvas)] disabled:opacity-35 disabled:cursor-not-allowed"
+                >
+                  <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setHistoryDrawerOpen(true)}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)]"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span className="tabular-nums">Briefs ({savedBriefs.length})</span>
+            </button>
+
             <label htmlFor="scenario-switcher" className="sr-only">
               Switch demo scenario
             </label>
@@ -329,7 +471,7 @@ function DashboardStudioInner() {
               value={state ? activePresetId : "new"}
               disabled={isLoading}
               onChange={(e) => void handleScenarioSelect(e.target.value)}
-              className="h-9 w-[144px] sm:w-[200px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+              className="h-9 w-[136px] sm:w-[190px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
             >
               {state && activePresetId === "custom" && (
                 <option value="custom">Custom thread</option>
@@ -340,12 +482,20 @@ function DashboardStudioInner() {
                   {PRESET_SHORT_LABELS[preset.id] ?? preset.label}
                 </option>
               ))}
+              <option value={STRESS_DEMO_PRESET.id}>
+                Contradiction Stress
+              </option>
             </select>
 
             {state && (
               <button
                 type="button"
-                onClick={clearSession}
+                onClick={() => {
+                  clearSession();
+                  if (window.location.hash.startsWith(SNAPSHOT_HASH_PREFIX)) {
+                    window.history.replaceState(null, "", window.location.pathname);
+                  }
+                }}
                 title="Clear browser session and start a new brief"
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 sm:px-3.5 text-[13px] font-medium text-[var(--ink-secondary)] shadow-[var(--shadow-xs)] transition-[border-color,color,background-color] duration-150 hover:border-[var(--status-missing-border)] hover:bg-[var(--status-missing-bg)] hover:text-[var(--status-missing-text)]"
               >
@@ -358,8 +508,16 @@ function DashboardStudioInner() {
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => void handleImportFile(e)}
+        />
+
         {/* Error Banner */}
-        {error && (
+        {(error || importError) && (
           <div
             role="alert"
             className="no-print mb-6 flex items-start justify-between gap-3 rounded-[18px] border border-[var(--status-missing-border)] bg-[var(--status-missing-bg)] px-4 py-3.5 text-[14px] text-[var(--status-missing-text)]"
@@ -369,15 +527,48 @@ function DashboardStudioInner() {
                 className="mt-0.5 h-4 w-4 shrink-0"
                 aria-hidden="true"
               />
-              <p>{error}</p>
+              <p>{error || importError}</p>
             </div>
             <button
               type="button"
-              onClick={clearError}
+              onClick={() => {
+                clearError();
+                setImportError(null);
+              }}
               aria-label="Dismiss error"
               className="rounded-full p-1 transition-colors hover:bg-white/60"
             >
               <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Shared Snapshot Banner */}
+        {state && isSharedSnapshot && (
+          <div
+            role="status"
+            className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[var(--status-clarified-border)] bg-[var(--status-clarified-bg)] px-4 py-3 text-[13.5px] text-[var(--status-clarified-text)]"
+          >
+            <div className="flex items-center gap-2.5">
+              <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>
+                Viewing a zero-server shared client snapshot (decoded from URL
+                fragment only — nothing stored on any server).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                cloneSnapshotToEditable();
+                if (window.location.hash.startsWith(SNAPSHOT_HASH_PREFIX)) {
+                  window.history.replaceState(null, "", window.location.pathname);
+                }
+                showToast("Cloned snapshot into your local editable studio");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <CopyCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clone into my editable studio</span>
             </button>
           </div>
         )}
@@ -421,9 +612,19 @@ function DashboardStudioInner() {
                   on the right.
                 </p>
               </div>
-              <span className="text-[13px] font-medium text-[var(--ink-muted)]">
-                Browser-only stateless session
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Import .briefready.json</span>
+                </button>
+                <span className="text-[13px] font-medium text-[var(--ink-muted)]">
+                  Browser-only stateless session
+                </span>
+              </div>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-12 items-start">
@@ -525,7 +726,7 @@ function DashboardStudioInner() {
                 </p>
 
                 <div className="mt-4 divide-y divide-[var(--border-subtle)]">
-                  {SAMPLE_PRESETS.map((preset) => (
+                  {[...SAMPLE_PRESETS, STRESS_DEMO_PRESET].map((preset) => (
                     <div key={preset.id} className="py-4 first:pt-2 last:pb-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -655,6 +856,14 @@ function DashboardStudioInner() {
                 onSelectStage={handleSelectPipelineStage}
                 onJumpTab={setActiveTab}
                 onOpenGrillMode={() => setGrillModeOpen(true)}
+              />
+
+              {/* Deterministic Contradiction & Scope-Tension Banner */}
+              <ContradictionsBanner
+                messages={state.messages}
+                onHighlightQuote={(span) =>
+                  highlightQuote(span, undefined, "unclear")
+                }
               />
 
               {/* Split-Pane Studio (Locked Source Left / Active Workspace Right) */}
@@ -846,6 +1055,28 @@ function DashboardStudioInner() {
           </>
         )}
       </main>
+
+      {/* Saved Local Briefs Workspace Drawer */}
+      <WorkspaceHistoryDrawer
+        open={historyDrawerOpen}
+        briefs={savedBriefs}
+        activeBriefId={state?.id ?? null}
+        onClose={() => setHistoryDrawerOpen(false)}
+        onSelectBrief={(id) => {
+          const switched = switchSavedBrief(id);
+          if (switched) {
+            if (window.location.hash.startsWith(SNAPSHOT_HASH_PREFIX)) {
+              window.history.replaceState(null, "", window.location.pathname);
+            }
+            showToast("Switched active client brief");
+          }
+        }}
+        onDeleteBrief={deleteSavedBrief}
+        onTriggerImport={() => {
+          setHistoryDrawerOpen(false);
+          fileInputRef.current?.click();
+        }}
+      />
 
       {/* Subtle OrbitBridge-style Toast Feedback */}
       {toastMessage && (

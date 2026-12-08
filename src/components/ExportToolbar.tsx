@@ -5,7 +5,9 @@ import {
   ChevronDown,
   Copy,
   Download,
+  FileJson,
   FileText,
+  Link2,
   MessageSquare,
   Printer,
 } from "lucide-react";
@@ -16,6 +18,7 @@ import {
   formatPlainTextBrief,
 } from "@/lib/exporters";
 import type { BriefState } from "@/lib/schemas";
+import { encodeSnapshotHash, serializeBriefJson } from "@/lib/snapshot";
 
 function slugifyFilename(title: string): string {
   return (
@@ -43,9 +46,10 @@ interface ExportToolbarProps {
 }
 
 export function ExportToolbar({ state }: ExportToolbarProps) {
-  const [copiedKey, setCopiedKey] = useState<"questions" | "markdown" | null>(
-    null
-  );
+  const [copiedKey, setCopiedKey] = useState<
+    "questions" | "markdown" | "snapshot" | null
+  >(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -67,13 +71,31 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
     };
   }, [menuOpen]);
 
-  const copyText = async (key: "questions" | "markdown", text: string) => {
+  const copyText = async (
+    key: "questions" | "markdown" | "snapshot",
+    text: string
+  ) => {
     try {
       await navigator.clipboard.writeText(text);
+      setShareError(null);
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 2000);
+      window.setTimeout(() => setCopiedKey(null), 2200);
     } catch {
-      // clipboard fallback ignored
+      setShareError("Clipboard access was blocked by the browser.");
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    try {
+      const hash = encodeSnapshotHash(state);
+      const url = `${window.location.origin}/dashboard${hash}`;
+      await copyText("snapshot", url);
+      setMenuOpen(false);
+    } catch (err) {
+      setShareError(
+        err instanceof Error ? err.message : "Could not build snapshot link."
+      );
+      setMenuOpen(false);
     }
   };
 
@@ -113,7 +135,11 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
         >
           <Download className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>
-            {copiedKey === "markdown" ? "Markdown copied" : "Export brief"}
+            {copiedKey === "markdown"
+              ? "Markdown copied"
+              : copiedKey === "snapshot"
+                ? "Review link copied"
+                : "Export brief"}
           </span>
           <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
         </button>
@@ -121,13 +147,42 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 mt-2 w-52 rounded-[18px] border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-md)] z-30"
+            className="absolute right-0 mt-2 w-60 rounded-[18px] border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-md)] z-30"
           >
             <button
               type="button"
               role="menuitem"
+              onClick={() => void handleCopyShareLink()}
+              className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
+            >
+              <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Copy client review link</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
               onClick={() => {
-                copyText("markdown", formatMarkdownBrief(state));
+                triggerDownload(
+                  serializeBriefJson(state),
+                  `${slug}.briefready.json`,
+                  "application/json;charset=utf-8"
+                );
+                setMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
+            >
+              <FileJson className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+              <span>Download .briefready.json</span>
+            </button>
+
+            <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                void copyText("markdown", formatMarkdownBrief(state));
                 setMenuOpen(false);
               }}
               className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
@@ -188,6 +243,11 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
         )}
       </div>
 
+      {shareError && (
+        <span className="text-[12px] font-medium text-[var(--status-missing-text)]">
+          {shareError}
+        </span>
+      )}
       <span className="sr-only" aria-live="polite">
         {copiedKey ? `Copied ${copiedKey} to clipboard.` : ""}
       </span>

@@ -1,4 +1,8 @@
 import { TO_BE_CONFIRMED } from "./apiContracts";
+import {
+  contradictionsToAuditItems,
+  detectContradictions,
+} from "./contradictions";
 import { getDomainTemplate } from "./domainTemplates";
 import { calculateReadiness } from "./readiness";
 import type {
@@ -176,7 +180,12 @@ export function buildMockAuditState(
     allowedMessageIndices: [0],
   });
   const vagueItems = scanVagueTerms(rawText, 0, verified.items);
-  const allAuditItems = [...verified.items, ...vagueItems];
+  const preConflictItems = [...verified.items, ...vagueItems];
+  const conflictItems = contradictionsToAuditItems(
+    detectContradictions([initialMessage]),
+    preConflictItems
+  );
+  const allAuditItems = [...preConflictItems, ...conflictItems];
 
   const confirmedByCategory = new Map<RequirementCategory, string[]>();
   for (const item of allAuditItems) {
@@ -398,7 +407,12 @@ export function buildMockReconcileResult(
 
   const verified = verifyAuditItems(updatedMessages, candidateUpdates);
   const newVagueItems = scanVagueTerms(replyText, nextIndex, verified.items);
-  const finalAuditItems = [...verified.items, ...newVagueItems];
+  const preConflictItems = [...verified.items, ...newVagueItems];
+  const newConflictItems = contradictionsToAuditItems(
+    detectContradictions(updatedMessages),
+    preConflictItems
+  );
+  const finalAuditItems = [...preConflictItems, ...newConflictItems];
 
   const resolvedSet = new Set(resolvedItemIds);
   const confirmedCategories = new Set(
@@ -485,7 +499,10 @@ export function buildMockReconcileResult(
     (i) => !i.dismissed && (i.status === "unclear" || i.status === "missing")
   ).length;
 
-  const newItemIds = newVagueItems.map((i) => i.id);
+  const newItemIds = [
+    ...newVagueItems.map((i) => i.id),
+    ...newConflictItems.map((i) => i.id),
+  ];
   const summaryParts = [
     `${resolvedItemIds.length} gap${resolvedItemIds.length === 1 ? "" : "s"} resolved with verified quotes`,
   ];
