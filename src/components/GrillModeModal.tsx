@@ -68,7 +68,6 @@ export function GrillModeModal({
     [auditItems]
   );
 
-  // Initialize a stable queue snapshot when opening the modal
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       const sorted = sortGapItemsForGrill(auditItems);
@@ -87,17 +86,13 @@ export function GrillModeModal({
     cursor < queueIds.length ? itemsById.get(queueIds[cursor]) ?? null : null;
   const isFinished = queueIds.length > 0 && cursor >= queueIds.length;
 
-  // Sync draft question when cursor changes
   useEffect(() => {
     if (!open || !currentItem) return;
-    setAnswerText(
-      currentItem.freelancerNote?.trim() || ""
-    );
+    setAnswerText(currentItem.freelancerNote?.trim() || "");
     setQuestionDraft(currentItem.clarifyingQuestion ?? "");
     window.setTimeout(() => inputRef.current?.focus(), 20);
   }, [open, cursor, currentItem]);
 
-  // Keyboard navigation: Esc to close & Tab focus trap inside modal
   useEffect(() => {
     if (!open) return;
 
@@ -138,7 +133,10 @@ export function GrillModeModal({
   const progressPercent =
     total === 0
       ? 100
-      : Math.min(100, Math.round(((isFinished ? total : cursor + 1) / total) * 100));
+      : Math.min(
+          100,
+          Math.round(((isFinished ? total : cursor + 1) / total) * 100)
+        );
 
   const advance = () => {
     setCursor((prev) => prev + 1);
@@ -167,7 +165,7 @@ export function GrillModeModal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-charcoal/55 p-4 backdrop-blur-xs"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#14151a]/55 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="grill-mode-title"
@@ -177,50 +175,50 @@ export function GrillModeModal({
     >
       <div
         ref={modalRef}
-        className="w-full max-w-2xl rounded-2xl border border-warm-border bg-paper shadow-xl overflow-hidden"
+        className="w-full max-w-2xl rounded-[24px] border border-[var(--border-subtle)] bg-white shadow-[var(--shadow-md)] overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-warm-border bg-sand/70 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#96522F] text-white">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--bg-obsidian)] text-[#ffe81a]">
               <Flame className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <h2
                 id="grill-mode-title"
-                className="text-base font-semibold text-charcoal"
+                className="font-display text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]"
               >
-                /grill-me Rapid Scope Triage
+                Grill Mode rapid scope triage
               </h2>
-              <p className="text-xs text-charcoal-muted">
+              <p className="text-[13px] text-[var(--ink-muted)] tabular-nums">
                 {total === 0
                   ? "No unresolved gaps found"
                   : isFinished
                     ? `Completed all ${total} gap items`
-                    : `Question ${cursor + 1} of ${total} • Sorted by delivery risk`}
+                    : `Question ${cursor + 1} of ${total} · Sorted by delivery risk`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="rounded-full border border-warm-border bg-paper px-2.5 py-1 text-xs font-semibold text-charcoal">
-              Readiness: {readinessPercentage}%
+            <span className="rounded-full bg-[var(--bg-canvas)] px-3 py-1 text-[13px] font-semibold text-[var(--ink-primary)] tabular-nums">
+              Readiness {readinessPercentage}%
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close Grill Mode"
-              className="rounded-lg p-1.5 text-charcoal-muted hover:bg-paper hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+              className="rounded-full p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Progress bar */}
-        <div className="h-1.5 w-full bg-sand">
+        {/* Diagonal Striped Progress Bar */}
+        <div className="h-2 w-full bg-[var(--bg-subtle)]">
           <div
-            className="h-full bg-bronze transition-all duration-300"
+            className="stripe-blue h-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -230,63 +228,63 @@ export function GrillModeModal({
           {total === 0 ? (
             <div className="space-y-4 py-6 text-center">
               <CheckCircle2
-                className="mx-auto h-10 w-10 text-confirmed-text"
+                className="mx-auto h-10 w-10 text-[var(--status-confirmed-text)]"
                 aria-hidden="true"
               />
               <div className="space-y-1">
-                <h3 className="text-lg font-semibold text-charcoal">
-                  All requirements are already confirmed!
+                <h3 className="font-display text-[20px] font-semibold text-[var(--ink-primary)]">
+                  All requirements are already confirmed.
                 </h3>
-                <p className="text-sm text-charcoal-muted">
+                <p className="text-[14px] text-[var(--ink-muted)]">
                   There are no unclear or missing items left to triage.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl bg-charcoal px-5 py-2 text-sm font-semibold text-paper hover:opacity-90"
+                className="rounded-full bg-[var(--bg-obsidian)] px-6 py-2.5 text-[14px] font-semibold text-white hover:opacity-90"
               >
-                Back to Workspace
+                Back to workspace
               </button>
             </div>
           ) : isFinished ? (
             <div className="space-y-5 py-4 text-center">
               <Sparkles
-                className="mx-auto h-10 w-10 text-bronze"
+                className="mx-auto h-10 w-10 text-[var(--accent-primary)]"
                 aria-hidden="true"
               />
               <div className="space-y-1">
-                <h3 className="text-lg font-semibold text-charcoal">
-                  Triage Complete — Scope Readiness is now {readinessPercentage}%
+                <h3 className="font-display text-[20px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                  Triage complete. Scope readiness is now {readinessPercentage}%.
                 </h3>
-                <p className="text-sm text-charcoal-muted">
+                <p className="text-[14px] text-[var(--ink-muted)]">
                   Your Draft Brief, Provenance tags, Checklist, and Client
                   Questions have been updated live.
                 </p>
               </div>
 
               <div className="mx-auto grid max-w-md grid-cols-3 gap-3 text-center">
-                <div className="rounded-xl border border-clarified-border bg-clarified-bg p-3">
-                  <div className="text-lg font-semibold text-clarified-text">
+                <div className="rounded-[16px] bg-[var(--status-clarified-bg)] p-3.5">
+                  <div className="font-display text-[22px] font-bold text-[var(--status-clarified-text)] tabular-nums">
                     {triagedStats.clarified}
                   </div>
-                  <div className="text-[11px] font-medium text-clarified-text">
-                    Clarified Now
+                  <div className="text-[12px] font-medium text-[var(--status-clarified-text)]">
+                    Clarified now
                   </div>
                 </div>
-                <div className="rounded-xl border border-unclear-border bg-unclear-bg p-3">
-                  <div className="text-lg font-semibold text-unclear-text">
+                <div className="rounded-[16px] bg-[var(--status-unclear-bg)] p-3.5">
+                  <div className="font-display text-[22px] font-bold text-[var(--status-unclear-text)] tabular-nums">
                     {triagedStats.queued}
                   </div>
-                  <div className="text-[11px] font-medium text-unclear-text">
-                    Queued for Client
+                  <div className="text-[12px] font-medium text-[var(--status-unclear-text)]">
+                    Queued for client
                   </div>
                 </div>
-                <div className="rounded-xl border border-warm-border bg-sand/60 p-3">
-                  <div className="text-lg font-semibold text-charcoal">
+                <div className="rounded-[16px] bg-[var(--bg-canvas)] p-3.5">
+                  <div className="font-display text-[22px] font-bold text-[var(--ink-primary)] tabular-nums">
                     {triagedStats.dismissed}
                   </div>
-                  <div className="text-[11px] font-medium text-charcoal-muted">
+                  <div className="text-[12px] font-medium text-[var(--ink-muted)]">
                     Dismissed
                   </div>
                 </div>
@@ -295,36 +293,36 @@ export function GrillModeModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl bg-charcoal px-5 py-2.5 text-sm font-semibold text-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-bronze"
+                className="rounded-full bg-[var(--bg-obsidian)] px-6 py-2.5 text-[14px] font-semibold text-white hover:opacity-90"
               >
-                Return to Brief Workspace
+                Return to brief studio
               </button>
             </div>
           ) : currentItem ? (
             <div className="space-y-5">
               {/* Item Metadata */}
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[13px] font-semibold text-[var(--ink-muted)]">
                     {CATEGORY_LABELS[currentItem.category]}
                   </span>
                   <StatusBadge status={currentItem.status} />
                   <RiskBadge riskLevel={currentItem.riskLevel} />
                 </div>
-                <h3 className="text-lg font-semibold text-charcoal">
+                <h3 className="font-display text-[20px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
                   {currentItem.title}
                 </h3>
               </div>
 
-              {/* Vague Quote (if unclear) */}
+              {/* Vague Quote */}
               {currentItem.quoteSpan && (
-                <div className="flex items-start gap-2 rounded-xl border border-unclear-border bg-unclear-bg/55 px-4 py-3 text-xs text-charcoal">
+                <div className="flex items-start gap-2.5 rounded-[14px] bg-[var(--status-unclear-bg)] px-4 py-3 text-[13px] text-[var(--ink-primary)]">
                   <Quote
-                    className="mt-0.5 h-4 w-4 shrink-0 text-unclear-text"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-unclear-text)]"
                     aria-hidden="true"
                   />
                   <div>
-                    <span className="font-semibold text-unclear-text">
+                    <span className="font-semibold text-[var(--status-unclear-text)]">
                       Client wrote:{" "}
                     </span>
                     <span className="italic">
@@ -335,18 +333,18 @@ export function GrillModeModal({
               )}
 
               {/* Risk Rationale */}
-              <div className="rounded-xl border border-warm-border bg-cream/70 px-4 py-3 text-xs leading-relaxed text-charcoal-muted">
-                <strong className="font-semibold text-charcoal">
+              <div className="rounded-[14px] bg-[var(--bg-canvas)]/80 px-4 py-3 text-[13px] leading-relaxed text-[var(--ink-secondary)]">
+                <strong className="font-semibold text-[var(--ink-primary)]">
                   Why this matters:{" "}
                 </strong>
                 {currentItem.riskRationale}
               </div>
 
-              {/* Quick Options Chips */}
+              {/* Quick Options */}
               {currentItem.quickOptions.length > 0 && (
-                <div className="space-y-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-muted">
-                    Quick Clarifications (click to fill)
+                <div className="space-y-2">
+                  <span className="block text-[13px] font-semibold text-[var(--ink-secondary)]">
+                    Quick clarifications (select to fill)
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {currentItem.quickOptions.map((opt) => (
@@ -355,10 +353,10 @@ export function GrillModeModal({
                         type="button"
                         aria-pressed={answerText === opt}
                         onClick={() => setAnswerText(opt)}
-                        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-[#96522F] ${
+                        className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,border-color,color] duration-150 ${
                           answerText === opt
-                            ? "border-[#96522F] bg-[#96522F] text-white"
-                            : "border-warm-border bg-cream text-charcoal hover:border-[#96522F]"
+                            ? "border-[var(--bg-obsidian)] bg-[var(--bg-obsidian)] text-white"
+                            : "border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]"
                         }`}
                       >
                         {opt}
@@ -372,9 +370,9 @@ export function GrillModeModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="grill-answer-input"
-                  className="block text-xs font-semibold uppercase tracking-wider text-charcoal-muted"
+                  className="block text-[13px] font-semibold text-[var(--ink-secondary)]"
                 >
-                  If you already know the decision (marks as Freelancer-Clarified)
+                  If you already know the decision (marks as Freelancer-clarified)
                 </label>
                 <input
                   id="grill-answer-input"
@@ -388,8 +386,8 @@ export function GrillModeModal({
                       handleClarify();
                     }
                   }}
-                  placeholder="Type the confirmed requirement or click a chip above (press Enter to clarify)..."
-                  className="w-full rounded-xl border border-warm-border bg-cream/50 px-3.5 py-2.5 text-sm text-charcoal placeholder:text-charcoal-muted/70 focus:border-bronze focus:bg-paper focus:outline-none"
+                  placeholder="Type the confirmed requirement or select an option above (Enter to clarify)..."
+                  className="w-full rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3.5 py-2.5 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 focus:border-[var(--accent-primary)] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -397,7 +395,7 @@ export function GrillModeModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="grill-question-input"
-                  className="block text-xs font-semibold uppercase tracking-wider text-charcoal-muted"
+                  className="block text-[13px] font-semibold text-[var(--ink-secondary)]"
                 >
                   Or customize the question queued for the client
                 </label>
@@ -407,18 +405,18 @@ export function GrillModeModal({
                   value={questionDraft}
                   onChange={(e) => setQuestionDraft(e.target.value)}
                   placeholder="Question to send to the client..."
-                  className="w-full rounded-xl border border-warm-border bg-paper px-3.5 py-2 text-xs text-charcoal focus:border-bronze focus:outline-none"
+                  className="w-full rounded-[14px] border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[13px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
 
-              {/* 3 Explicit Triage Actions + Back */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-warm-border pt-4">
+              {/* Triage Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
                 <div className="flex items-center gap-2">
                   {cursor > 0 && (
                     <button
                       type="button"
                       onClick={() => setCursor((prev) => Math.max(0, prev - 1))}
-                      className="inline-flex items-center gap-1 rounded-xl border border-warm-border bg-paper px-3 py-2 text-xs font-medium text-charcoal-muted hover:text-charcoal"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Back</span>
@@ -428,10 +426,10 @@ export function GrillModeModal({
                   <button
                     type="button"
                     onClick={handleDismiss}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-warm-border bg-paper px-3 py-2 text-xs font-medium text-charcoal-muted hover:bg-sand/70 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[13px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]"
                   >
                     <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Not Applicable (Dismiss)</span>
+                    <span>Dismiss</span>
                   </button>
                 </div>
 
@@ -439,28 +437,28 @@ export function GrillModeModal({
                   <button
                     type="button"
                     onClick={handleQueue}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-unclear-border bg-unclear-bg px-3.5 py-2 text-xs font-semibold text-unclear-text hover:opacity-90 focus-visible:outline-2 focus-visible:outline-bronze"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-unclear-border)] bg-[var(--status-unclear-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-unclear-text)] transition-opacity hover:opacity-90"
                   >
                     <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Ask Client (Queue Question)</span>
+                    <span>Ask client</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={!answerText.trim()}
                     onClick={handleClarify}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal px-4 py-2 text-xs font-semibold text-paper transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-bronze"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-5 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>I Know This (Clarify Now)</span>
+                    <span>Clarify now</span>
                   </button>
                 </div>
               </div>
 
-              <p className="text-[11px] text-charcoal-muted">
-                Keyboard shortcuts: <kbd className="rounded border border-warm-border bg-sand px-1">Tab</kbd> to navigate •{" "}
-                <kbd className="rounded border border-warm-border bg-sand px-1">Enter</kbd> in answer box to clarify •{" "}
-                <kbd className="rounded border border-warm-border bg-sand px-1">Esc</kbd> to close
+              <p className="text-[12px] text-[var(--ink-muted)]">
+                Shortcuts: <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5">Tab</kbd> navigate ·{" "}
+                <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5">Enter</kbd> clarify ·{" "}
+                <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5">Esc</kbd> close
               </p>
             </div>
           ) : null}

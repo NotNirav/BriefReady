@@ -78,18 +78,9 @@ export function DeliverablesChecklist({
     const isEditing = editingId === item.id;
 
     return (
-      <li
-        key={item.id}
-        className={`rounded-xl border p-3.5 transition-colors ${
-          item.blocked
-            ? "border-missing-border/80 bg-missing-bg/20"
-            : item.completed
-              ? "border-confirmed-border/70 bg-confirmed-bg/25"
-              : "border-warm-border bg-paper"
-        }`}
-      >
+      <li key={item.id} className="py-3.5 first:pt-1 last:pb-1">
         {isEditing ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-[var(--bg-canvas)]/75 p-3">
             <input
               type="text"
               value={editTitle}
@@ -99,7 +90,7 @@ export function DeliverablesChecklist({
                 if (e.key === "Enter") saveEdit(item.id);
                 if (e.key === "Escape") setEditingId(null);
               }}
-              className="flex-1 min-w-[200px] rounded-lg border border-bronze bg-paper px-3 py-1.5 text-sm text-charcoal focus:outline-none"
+              className="flex-1 min-w-[200px] rounded-[10px] border border-[var(--accent-primary)] bg-white px-3 py-1.5 text-[14px] text-[var(--ink-primary)] focus:outline-none"
               autoFocus
             />
             <select
@@ -108,7 +99,7 @@ export function DeliverablesChecklist({
                 setEditCategory(e.target.value as RequirementCategory)
               }
               aria-label="Task category"
-              className="rounded-lg border border-warm-border bg-paper px-2.5 py-1.5 text-xs text-charcoal focus:border-bronze focus:outline-none"
+              className="rounded-[10px] border border-[var(--border-subtle)] bg-white px-2.5 py-1.5 text-[13px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
             >
               {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
@@ -119,7 +110,7 @@ export function DeliverablesChecklist({
             <button
               type="button"
               onClick={() => saveEdit(item.id)}
-              className="inline-flex items-center gap-1 rounded-lg bg-charcoal px-2.5 py-1.5 text-xs font-medium text-paper"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-obsidian)] px-3.5 py-1.5 text-[13px] font-semibold text-white"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Save</span>
@@ -127,7 +118,7 @@ export function DeliverablesChecklist({
             <button
               type="button"
               onClick={() => setEditingId(null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-2.5 py-1.5 text-xs font-medium text-charcoal-muted"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] font-medium text-[var(--ink-muted)]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Cancel</span>
@@ -147,12 +138,12 @@ export function DeliverablesChecklist({
                       ? `Mark ${item.title} incomplete`
                       : `Mark ${item.title} complete`
                 }
-                className={`mt-0.5 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-bronze ${
+                className={`mt-0.5 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
                   item.blocked
-                    ? "cursor-not-allowed text-missing-text/70"
+                    ? "cursor-not-allowed text-[var(--status-missing-text)]/70"
                     : item.completed
-                      ? "text-confirmed-text"
-                      : "text-charcoal-muted hover:text-charcoal"
+                      ? "text-[var(--status-confirmed-text)]"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 {item.blocked ? (
@@ -164,24 +155,24 @@ export function DeliverablesChecklist({
                 )}
               </button>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <p
-                  className={`text-sm font-medium ${
+                  className={`text-[14px] font-medium ${
                     item.completed && !item.blocked
-                      ? "line-through text-charcoal-muted"
-                      : "text-charcoal"
+                      ? "line-through text-[var(--ink-muted)]"
+                      : "text-[var(--ink-primary)]"
                   }`}
                 >
                   {item.title}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-sand px-2 py-0.5 text-[11px] font-medium text-charcoal-muted">
+                  <span className="text-[12px] font-medium text-[var(--ink-muted)]">
                     {CATEGORY_LABELS[item.category]}
                   </span>
                   <ProvenanceBadge provenance={item.provenance} />
                   {item.blocked && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-missing-border bg-missing-bg px-2 py-0.5 text-[11px] font-semibold text-missing-text">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-missing-border)] bg-[var(--status-missing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-missing-text)]">
                       <Lock className="h-3 w-3" aria-hidden="true" />
                       <span>Blocked</span>
                     </span>
@@ -189,8 +180,8 @@ export function DeliverablesChecklist({
                 </div>
 
                 {item.blocked && item.blockedReason && (
-                  <p className="text-xs text-charcoal-muted">
-                    <strong className="font-medium text-missing-text">
+                  <p className="text-[13px] text-[var(--ink-muted)]">
+                    <strong className="font-semibold text-[var(--status-missing-text)]">
                       Blocker:
                     </strong>{" "}
                     {item.blockedReason}
@@ -204,7 +195,7 @@ export function DeliverablesChecklist({
                 <button
                   type="button"
                   onClick={() => onUpdateItem(item.id, { blocked: false })}
-                  className="rounded-lg border border-warm-border bg-paper px-2 py-1 text-[11px] font-medium text-charcoal-muted hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
+                  className="rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-[12px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                 >
                   Unblock
                 </button>
@@ -213,7 +204,7 @@ export function DeliverablesChecklist({
                 type="button"
                 onClick={() => startEdit(item)}
                 aria-label={`Edit ${item.title}`}
-                className="rounded-lg p-1.5 text-charcoal-muted hover:bg-sand/70 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+                className="rounded-full p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]"
               >
                 <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -221,7 +212,7 @@ export function DeliverablesChecklist({
                 type="button"
                 onClick={() => onDeleteItem(item.id)}
                 aria-label={`Delete ${item.title}`}
-                className="rounded-lg p-1.5 text-charcoal-muted hover:bg-missing-bg hover:text-missing-text focus-visible:outline-2 focus-visible:outline-bronze"
+                className="rounded-full p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--status-missing-bg)] hover:text-[var(--status-missing-text)]"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -233,15 +224,15 @@ export function DeliverablesChecklist({
   };
 
   return (
-    <section aria-label="Deliverables Checklist" className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm-border bg-sand/45 p-4">
+    <section aria-label="Deliverables Checklist" className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div>
-          <h3 className="text-base font-semibold text-charcoal">
-            Deliverables &amp; Execution Checklist
-          </h3>
-          <p className="text-xs text-charcoal-muted">
-            {readyItems.length} ready to start ({completedCount} completed) •{" "}
-            {blockedItems.length} blocked pending client confirmation
+          <h2 className="font-display text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
+            Deliverables and execution checklist
+          </h2>
+          <p className="mt-0.5 text-[14px] text-[var(--ink-muted)] tabular-nums">
+            {readyItems.length} ready to start ({completedCount} completed) ·{" "}
+            {blockedItems.length} blocked pending confirmation
           </p>
         </div>
 
@@ -249,10 +240,10 @@ export function DeliverablesChecklist({
           <button
             type="button"
             onClick={onOpenGrillMode}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-bronze/40 bg-paper px-3 py-1.5 text-xs font-semibold text-[#96522F] hover:bg-cream focus-visible:outline-2 focus-visible:outline-bronze"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
           >
-            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Resolve Blockers</span>
+            <Flame className="h-3.5 w-3.5 text-[#ffe81a]" aria-hidden="true" />
+            <span>Resolve blockers</span>
           </button>
         )}
       </div>
@@ -260,7 +251,7 @@ export function DeliverablesChecklist({
       {/* Add custom task */}
       <form
         onSubmit={handleAdd}
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-warm-border bg-cream/60 p-3"
+        className="flex flex-wrap items-center gap-2.5 rounded-[16px] bg-[var(--bg-canvas)]/80 p-3"
       >
         <input
           type="text"
@@ -268,7 +259,7 @@ export function DeliverablesChecklist({
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="Add a custom deliverable or kickoff task..."
           aria-label="New deliverable task title"
-          className="flex-1 min-w-[200px] rounded-lg border border-warm-border bg-paper px-3 py-2 text-sm text-charcoal placeholder:text-charcoal-muted/70 focus:border-bronze focus:outline-none"
+          className="flex-1 min-w-[200px] rounded-[12px] border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 focus:border-[var(--accent-primary)] focus:outline-none"
         />
         <select
           value={newCategory}
@@ -276,7 +267,7 @@ export function DeliverablesChecklist({
             setNewCategory(e.target.value as RequirementCategory)
           }
           aria-label="New task category"
-          className="rounded-lg border border-warm-border bg-paper px-3 py-2 text-xs font-medium text-charcoal focus:border-bronze focus:outline-none"
+          className="rounded-[12px] border border-[var(--border-subtle)] bg-white px-3 py-2 text-[13px] font-medium text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
         >
           {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
             <option key={key} value={key}>
@@ -287,38 +278,40 @@ export function DeliverablesChecklist({
         <button
           type="submit"
           disabled={!newTitle.trim()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-charcoal px-3.5 py-2 text-xs font-semibold text-paper transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Add Task</span>
+          <span>Add task</span>
         </button>
       </form>
 
       {/* Ready to Start */}
       <div className="space-y-2.5">
-        <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-confirmed-text">
-          <span>Ready to Start ({readyItems.length})</span>
-        </h4>
+        <h3 className="font-display text-[15px] font-semibold text-[var(--status-confirmed-text)] tabular-nums">
+          Ready to start ({readyItems.length})
+        </h3>
         {readyItems.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-warm-border bg-cream/30 p-4 text-xs text-charcoal-muted">
+          <p className="rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/40 p-4 text-[13px] text-[var(--ink-muted)]">
             No unblocked tasks yet. Clarify open gaps or add a custom task above.
           </p>
         ) : (
-          <ul className="space-y-2.5">{readyItems.map(renderChecklistRow)}</ul>
+          <ul className="divide-y divide-[var(--border-subtle)]">
+            {readyItems.map(renderChecklistRow)}
+          </ul>
         )}
       </div>
 
       {/* Blocked Pending Client Answer */}
-      <div className="space-y-2.5">
-        <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-missing-text">
-          <span>Blocked Pending Client Answer ({blockedItems.length})</span>
-        </h4>
+      <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-5">
+        <h3 className="font-display text-[15px] font-semibold text-[var(--status-missing-text)] tabular-nums">
+          Blocked pending client answer ({blockedItems.length})
+        </h3>
         {blockedItems.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-confirmed-border bg-confirmed-bg/20 p-4 text-xs text-confirmed-text">
-            All blockers cleared! Every checklist item is ready to execute.
+          <p className="rounded-[14px] border border-dashed border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)]/50 p-4 text-[13px] font-medium text-[var(--status-confirmed-text)]">
+            All blockers cleared. Every checklist item is ready to execute.
           </p>
         ) : (
-          <ul className="space-y-2.5">
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {blockedItems.map(renderChecklistRow)}
           </ul>
         )}

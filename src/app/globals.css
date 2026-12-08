@@ -1,69 +1,206 @@
 @import "tailwindcss";
 
 :root {
-  --bg-cream: #F6F2EA;
-  --bg-sand: #EEE8DD;
-  --bg-white: #FFFFFF;
-  --border-warm: #DFD8CC;
-  --text-charcoal: #22211F;
-  --text-muted: #524F4A;
-  --accent-bronze: #B36A42;
+  --bg-canvas: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eff1f5;
+  --bg-muted: #e5e8ef;
+  --bg-obsidian: #14151a;
+  --bg-obsidian-soft: #1f2129;
 
-  --badge-confirmed-bg: #E6F3EC;
-  --badge-confirmed-text: #165B38;
-  --badge-confirmed-border: #B7DFC8;
+  --border-subtle: #e7e9ef;
+  --border-strong: #d3d7e0;
 
-  --badge-unclear-bg: #FDF3DF;
-  --badge-unclear-text: #7C4A03;
-  --badge-unclear-border: #F2D399;
+  --ink-primary: #14151a;
+  --ink-secondary: #3f434e;
+  --ink-muted: #565b68;
+  --ink-inverse: #fafafa;
 
-  --badge-missing-bg: #FBE9E7;
-  --badge-missing-text: #8C261D;
-  --badge-missing-border: #F2C0BA;
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-soft: #eef4ff;
 
-  --badge-clarified-bg: #EBF1FA;
-  --badge-clarified-text: #1E447A;
-  --badge-clarified-border: #BFD3F2;
+  --deck-yellow: #ffe81a;
+  --deck-pink: #ffa3e0;
+  --deck-blue: #4d8dff;
+  --deck-mint: #79eca8;
+
+  --status-confirmed-bg: #ecfdf5;
+  --status-confirmed-text: #047857;
+  --status-confirmed-border: #a7f3d0;
+
+  --status-unclear-bg: #fffbeb;
+  --status-unclear-text: #b45309;
+  --status-unclear-border: #fde68a;
+
+  --status-missing-bg: #fef2f2;
+  --status-missing-text: #b91c1c;
+  --status-missing-border: #fecaca;
+
+  --status-clarified-bg: #eef4ff;
+  --status-clarified-text: #1d4ed8;
+  --status-clarified-border: #bfdbfe;
+
+  --shadow-xs: 0 1px 2px rgba(20, 21, 26, 0.04);
+  --shadow-sm: 0 6px 20px -6px rgba(20, 21, 26, 0.06), 0 1px 3px rgba(20, 21, 26, 0.04);
+  --shadow-md: 0 18px 40px -14px rgba(20, 21, 26, 0.14), 0 4px 12px -4px rgba(20, 21, 26, 0.05);
+  --shadow-pill: 0 6px 16px -6px rgba(20, 21, 26, 0.35);
+  --shadow-cta: 0 14px 30px -8px rgba(20, 21, 26, 0.32);
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
-  --color-cream: var(--bg-cream);
-  --color-sand: var(--bg-sand);
-  --color-paper: var(--bg-white);
-  --color-warm-border: var(--border-warm);
-  --color-charcoal: var(--text-charcoal);
-  --color-charcoal-muted: var(--text-muted);
-  --color-bronze: var(--accent-bronze);
+  --font-display: var(--font-display), "Space Grotesk", system-ui, sans-serif;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
 
-  --color-confirmed-bg: var(--badge-confirmed-bg);
-  --color-confirmed-text: var(--badge-confirmed-text);
-  --color-confirmed-border: var(--badge-confirmed-border);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-obsidian: var(--bg-obsidian);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
 
-  --color-unclear-bg: var(--badge-unclear-bg);
-  --color-unclear-text: var(--badge-unclear-text);
-  --color-unclear-border: var(--badge-unclear-border);
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
 
-  --color-missing-bg: var(--badge-missing-bg);
-  --color-missing-text: var(--badge-missing-text);
-  --color-missing-border: var(--badge-missing-border);
+  --color-accent: var(--accent-primary);
+  --color-accent-soft: var(--accent-soft);
 
-  --color-clarified-bg: var(--badge-clarified-bg);
-  --color-clarified-text: var(--badge-clarified-text);
-  --color-clarified-border: var(--badge-clarified-border);
+  --color-confirmed-bg: var(--status-confirmed-bg);
+  --color-confirmed-text: var(--status-confirmed-text);
+  --color-confirmed-border: var(--status-confirmed-border);
+
+  --color-unclear-bg: var(--status-unclear-bg);
+  --color-unclear-text: var(--status-unclear-text);
+  --color-unclear-border: var(--status-unclear-border);
+
+  --color-missing-bg: var(--status-missing-bg);
+  --color-missing-text: var(--status-missing-text);
+  --color-missing-border: var(--status-missing-border);
+
+  --color-clarified-bg: var(--status-clarified-bg);
+  --color-clarified-text: var(--status-clarified-text);
+  --color-clarified-border: var(--status-clarified-border);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 html,
 body {
-  background-color: var(--bg-cream);
-  color: var(--text-charcoal);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
   -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display), "Space Grotesk", system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature diagonal striped data fills */
+.stripe-blue {
+  background-color: #2563eb;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 4px,
+    transparent 4px,
+    transparent 9px
+  );
+}
+
+.stripe-green {
+  background-color: #16a34a;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 4px,
+    transparent 4px,
+    transparent 9px
+  );
+}
+
+.stripe-amber {
+  background-color: #f59e0b;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 4px,
+    transparent 4px,
+    transparent 9px
+  );
+}
+
+.stripe-pink {
+  background-color: #ec4899;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 4px,
+    transparent 4px,
+    transparent 9px
+  );
+}
+
+.stripe-red {
+  background-color: #dc2626;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.26) 0px,
+    rgba(255, 255, 255, 0.26) 4px,
+    transparent 4px,
+    transparent 9px
+  );
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-marquee {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @media print {
   html,
   body {
-    background-color: #FFFFFF !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
   }
 

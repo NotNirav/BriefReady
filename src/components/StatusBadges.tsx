@@ -25,7 +25,7 @@ export const CATEGORY_LABELS: Record<RequirementCategory, string> = {
   constraints: "Constraints",
   timeline: "Timeline",
   responsibilities: "Responsibilities",
-  definition_of_done: "Definition of Done",
+  definition_of_done: "Definition of done",
 };
 
 export const DOMAIN_LABELS: Record<ProjectDomain, string> = {
@@ -38,7 +38,7 @@ export const DOMAIN_LABELS: Record<ProjectDomain, string> = {
 export function StatusBadge({ status }: { status: RequirementStatus }) {
   if (status === "confirmed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-confirmed-border bg-confirmed-bg px-2.5 py-0.5 text-xs font-medium text-confirmed-text">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--status-confirmed-text)]">
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>Confirmed</span>
       </span>
@@ -46,14 +46,14 @@ export function StatusBadge({ status }: { status: RequirementStatus }) {
   }
   if (status === "unclear") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-unclear-border bg-unclear-bg px-2.5 py-0.5 text-xs font-medium text-unclear-text">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-unclear-border)] bg-[var(--status-unclear-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--status-unclear-text)]">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>Unclear</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-missing-border bg-missing-bg px-2.5 py-0.5 text-xs font-medium text-missing-text">
+    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-missing-border)] bg-[var(--status-missing-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--status-missing-text)]">
       <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>Missing</span>
     </span>
@@ -63,22 +63,25 @@ export function StatusBadge({ status }: { status: RequirementStatus }) {
 export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
   if (provenance === "client_quoted") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-confirmed-border bg-confirmed-bg px-2.5 py-0.5 text-xs font-medium text-confirmed-text">
-        <MessageSquareQuote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Client-Quoted</span>
+      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+        <MessageSquareQuote
+          className="h-3.5 w-3.5 shrink-0 text-[var(--status-confirmed-text)]"
+          aria-hidden="true"
+        />
+        <span>Client-quoted</span>
       </span>
     );
   }
   if (provenance === "freelancer_clarified") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-clarified-border bg-clarified-bg px-2.5 py-0.5 text-xs font-medium text-clarified-text">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-clarified-border)] bg-[var(--status-clarified-bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--status-clarified-text)]">
         <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Freelancer-Clarified</span>
+        <span>Freelancer-clarified</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-missing-border bg-missing-bg px-2.5 py-0.5 text-xs font-medium text-missing-text">
+    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-missing-border)] bg-[var(--status-missing-bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--status-missing-text)]">
       <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{TO_BE_CONFIRMED}</span>
     </span>
@@ -88,24 +91,24 @@ export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
 export function RiskBadge({ riskLevel }: { riskLevel: RiskLevel }) {
   if (riskLevel === "high") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-missing-border bg-missing-bg px-2 py-0.5 text-xs font-semibold text-missing-text">
-        <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span>High Risk</span>
+      <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--status-missing-text)]">
+        <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>High risk</span>
       </span>
     );
   }
   if (riskLevel === "medium") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-unclear-border bg-unclear-bg px-2 py-0.5 text-xs font-semibold text-unclear-text">
-        <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span>Medium Risk</span>
+      <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--status-unclear-text)]">
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Medium risk</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-confirmed-border bg-confirmed-bg px-2 py-0.5 text-xs font-semibold text-confirmed-text">
-      <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span>Low Risk</span>
+    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--status-confirmed-text)]">
+      <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Low risk</span>
     </span>
   );
 }

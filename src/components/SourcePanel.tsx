@@ -72,40 +72,43 @@ export function SourcePanel({
   return (
     <aside
       aria-label="Locked Client Source Messages"
-      className="flex flex-col rounded-2xl border border-warm-border bg-paper shadow-xs lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]"
+      className="flex flex-col rounded-[24px] border border-[var(--border-subtle)] bg-white shadow-[var(--shadow-xs)] lg:sticky lg:top-22 lg:max-h-[calc(100vh-6.5rem)] overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-warm-border bg-sand/60 px-5 py-4 rounded-t-2xl">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-warm-border bg-paper text-bronze">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
             <MessageSquareText className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-charcoal">
-              Client Source Thread
+            <h2 className="font-display text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
+              Client source thread
             </h2>
-            <p className="text-xs text-charcoal-muted">
-              Read-only verbatim record ({messages.length}{" "}
-              {messages.length === 1 ? "message" : "messages"})
+            <p className="text-[13px] text-[var(--ink-muted)] tabular-nums">
+              Read-only record · {messages.length}{" "}
+              {messages.length === 1 ? "message" : "messages"}
             </p>
           </div>
         </div>
 
         <span
           title="Original client words are locked and never altered"
-          className="inline-flex items-center gap-1 rounded-full border border-warm-border bg-paper px-2.5 py-1 text-[11px] font-medium text-charcoal-muted"
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-medium text-[var(--ink-secondary)]"
         >
-          <Lock className="h-3 w-3 text-bronze" aria-hidden="true" />
+          <Lock className="h-3 w-3 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>Locked</span>
         </span>
       </div>
 
       {highlightedSpan && (
-        <div className="flex items-center justify-between gap-2 border-b border-warm-border bg-cream/80 px-5 py-2 text-xs text-charcoal-muted">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-soft)]/70 px-5 py-2.5 text-[13px] text-[var(--ink-secondary)]">
           <span className="inline-flex items-center gap-1.5 truncate">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-bronze" aria-hidden="true" />
+            <Sparkles
+              className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]"
+              aria-hidden="true"
+            />
             <span className="truncate">
               Highlighting quote in{" "}
-              <strong className="font-medium text-charcoal">
+              <strong className="font-semibold text-[var(--ink-primary)]">
                 {messages[highlightedSpan.messageIndex]?.label ??
                   `Message #${highlightedSpan.messageIndex}`}
               </strong>
@@ -115,7 +118,7 @@ export function SourcePanel({
             <button
               type="button"
               onClick={onClearHighlight}
-              className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-[#96522F] hover:bg-sand focus-visible:outline-2 focus-visible:outline-bronze"
+              className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold text-[var(--accent-primary)] transition-colors hover:bg-white"
             >
               Clear
             </button>
@@ -123,39 +126,35 @@ export function SourcePanel({
         </div>
       )}
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      <div className="flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto px-5">
         {messages.map((msg) => {
           const split = splitTextAtSpan(msg.rawText, highlightedSpan, msg.index);
           const isUnclearHighlight = highlightedSpan?.status === "unclear";
 
           return (
-            <article
-              key={msg.id}
-              aria-label={msg.label}
-              className="rounded-xl border border-warm-border bg-cream/55 p-4 transition-colors"
-            >
-              <header className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#96522F]">
-                  <span>{msg.label}</span>
+            <article key={msg.id} aria-label={msg.label} className="py-4">
+              <header className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-[var(--accent-primary)]">
+                  {msg.label}
                 </span>
                 <time
                   dateTime={msg.timestamp}
-                  className="text-xs text-charcoal-muted"
+                  className="text-[12px] text-[var(--ink-muted)] tabular-nums"
                 >
                   {formatMessageTime(msg.timestamp)}
                 </time>
               </header>
 
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-charcoal">
+              <p className="whitespace-pre-wrap break-words rounded-[14px] bg-[var(--bg-canvas)]/70 p-3.5 text-[14px] leading-relaxed text-[var(--ink-primary)]">
                 {split.hasMatch ? (
                   <>
                     {split.before}
                     <mark
                       ref={markRef}
-                      className={`rounded px-1 py-0.5 font-medium text-charcoal ring-2 ring-bronze transition-all ${
+                      className={`rounded px-1 py-0.5 font-semibold text-[var(--ink-primary)] ring-2 transition-colors ${
                         isUnclearHighlight
-                          ? "bg-unclear-bg"
-                          : "bg-confirmed-bg"
+                          ? "bg-[#fef3c7] ring-[#f59e0b]"
+                          : "bg-[#d1fae5] ring-[#10b981]"
                       }`}
                     >
                       {split.match}
@@ -172,7 +171,7 @@ export function SourcePanel({
       </div>
 
       {replyReconcileSlot && (
-        <div className="border-t border-warm-border bg-sand/40 p-4 rounded-b-2xl">
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 p-4">
           {replyReconcileSlot}
         </div>
       )}

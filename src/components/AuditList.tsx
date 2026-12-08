@@ -18,14 +18,13 @@ import type {
   RequirementStatus,
   RiskLevel,
 } from "@/lib/schemas";
+import type { AuditStageFilter } from "./ReadinessMeter";
 import {
   CATEGORY_LABELS,
   ProvenanceBadge,
   RiskBadge,
   StatusBadge,
 } from "./StatusBadges";
-
-type StatusFilter = "all" | RequirementStatus | "dismissed";
 
 const STATUS_ORDER: Record<RequirementStatus, number> = {
   unclear: 0,
@@ -42,6 +41,8 @@ const RISK_ORDER: Record<RiskLevel, number> = {
 interface AuditListProps {
   auditItems: AuditItem[];
   highlightedSpan: HighlightedSpan | null;
+  filter?: AuditStageFilter;
+  onFilterChange?: (filter: AuditStageFilter) => void;
   onHighlightQuote: (
     span: QuoteSpan | null,
     itemId?: string,
@@ -69,12 +70,20 @@ interface AuditListProps {
 export function AuditList({
   auditItems,
   highlightedSpan,
+  filter: controlledFilter,
+  onFilterChange,
   onHighlightQuote,
   onUpdateItem,
   onDismissItem,
   onOpenGrillMode,
 }: AuditListProps) {
-  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [internalFilter, setInternalFilter] = useState<AuditStageFilter>("all");
+  const filter = controlledFilter ?? internalFilter;
+  const setFilter = (next: AuditStageFilter) => {
+    setInternalFilter(next);
+    onFilterChange?.(next);
+  };
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftDetail, setDraftDetail] = useState("");
   const [draftQuestion, setDraftQuestion] = useState("");
@@ -136,17 +145,19 @@ export function AuditList({
         ? null
         : draftQuestion.trim() || item.clarifyingQuestion,
       freelancerNote:
-        nextProvenance === "freelancer_clarified" ? cleanDetail : item.freelancerNote,
+        nextProvenance === "freelancer_clarified"
+          ? cleanDetail
+          : item.freelancerNote,
     });
     setEditingId(null);
   };
 
   const filterButtons: Array<{
-    key: StatusFilter;
+    key: AuditStageFilter;
     label: string;
     count: number;
   }> = [
-    { key: "all", label: "All Active", count: counts.all },
+    { key: "all", label: "All active", count: counts.all },
     { key: "unclear", label: "Unclear", count: counts.unclear },
     { key: "missing", label: "Missing", count: counts.missing },
     { key: "confirmed", label: "Confirmed", count: counts.confirmed },
@@ -156,69 +167,58 @@ export function AuditList({
   ];
 
   return (
-    <section aria-label="Requirement Audit List" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm-border bg-sand/45 p-4">
+    <section aria-label="Requirement Audit List" className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
         <div>
-          <h3 className="text-base font-semibold text-charcoal">
-            Fact-Verified Requirement Audit
-          </h3>
-          <p className="text-xs text-charcoal-muted">
-            Click any quoted item to highlight its exact verbatim source on the left.
+          <h2 className="font-display text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
+            Fact-verified requirement audit
+          </h2>
+          <p className="mt-0.5 text-[14px] text-[var(--ink-muted)]">
+            Hover or click any quoted item to highlight its verbatim span in the
+            locked source thread.
           </p>
         </div>
 
-        {gapCount > 0 && (
-          <button
-            type="button"
-            onClick={onOpenGrillMode}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#96522F] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#7F4324] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#96522F]"
-          >
-            <Flame className="h-4 w-4" aria-hidden="true" />
-            <span>Start Grill Mode ({gapCount} {gapCount === 1 ? "gap" : "gaps"})</span>
-          </button>
-        )}
-      </div>
-
-      {/* Filter pills */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter audit items">
-        {filterButtons.map((btn) => {
-          const active = filter === btn.key;
-          return (
-            <button
-              key={btn.key}
-              type="button"
-              onClick={() => setFilter(btn.key)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-bronze ${
-                active
-                  ? "border-charcoal bg-charcoal text-paper"
-                  : "border-warm-border bg-paper text-charcoal-muted hover:bg-sand/60 hover:text-charcoal"
-              }`}
-            >
-              <span>{btn.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[11px] ${
-                  active ? "bg-paper/20 text-paper" : "bg-sand text-charcoal"
+        {/* Connected Segmented Filter Control */}
+        <div
+          className="inline-flex flex-wrap items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
+          role="radiogroup"
+          aria-label="Filter audit items"
+        >
+          {filterButtons.map((btn) => {
+            const active = filter === btn.key;
+            return (
+              <button
+                key={btn.key}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setFilter(btn.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                  active
+                    ? "bg-[var(--bg-obsidian)] text-white"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                 }`}
               >
-                {btn.count}
-              </span>
-            </button>
-          );
-        })}
+                <span>{btn.label}</span>
+                <span className="tabular-nums opacity-75">{btn.count}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {visibleItems.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-warm-border bg-cream/40 p-8 text-center">
-          <p className="text-sm font-medium text-charcoal">
+        <div className="rounded-[18px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/50 p-8 text-center">
+          <p className="font-display text-[16px] font-semibold text-[var(--ink-primary)]">
             No requirements match this filter.
           </p>
-          <p className="mt-1 text-xs text-charcoal-muted">
-            Switch filters above or paste a client reply to resolve remaining gaps.
+          <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
+            Switch filters above or paste a client reply to resolve open gaps.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-[var(--border-subtle)]">
           {visibleItems.map((item) => {
             const isHighlighted = highlightedSpan?.itemId === item.id;
             const isEditing = editingId === item.id;
@@ -232,16 +232,14 @@ export function AuditList({
                     onHighlightQuote(item.quoteSpan, item.id, item.status);
                   }
                 }}
-                className={`rounded-xl border bg-paper p-4 transition-all ${
-                  isHighlighted
-                    ? "border-bronze ring-1 ring-bronze shadow-sm"
-                    : "border-warm-border hover:border-bronze/60"
-                } ${item.dismissed ? "opacity-75" : ""}`}
+                className={`py-5 first:pt-1 last:pb-1 transition-[background-color] duration-150 rounded-[14px] ${
+                  isHighlighted ? "bg-[var(--accent-soft)]/50 px-3 -mx-3" : ""
+                } ${item.dismissed ? "opacity-65" : ""}`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-muted">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-[13px] font-semibold text-[var(--ink-muted)]">
                         {CATEGORY_LABELS[item.category]}
                       </span>
                       <StatusBadge status={item.status} />
@@ -250,9 +248,9 @@ export function AuditList({
                         <RiskBadge riskLevel={item.riskLevel} />
                       )}
                     </div>
-                    <h4 className="text-sm font-semibold text-charcoal">
+                    <h3 className="font-display text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
                       {item.title}
-                    </h4>
+                    </h3>
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -263,7 +261,7 @@ export function AuditList({
                           onHighlightQuote(item.quoteSpan, item.id, item.status)
                         }
                         title="Highlight verbatim quote in Source Thread"
-                        className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-cream px-2 py-1 text-xs font-medium text-charcoal hover:border-bronze hover:text-[#96522F] focus-visible:outline-2 focus-visible:outline-bronze"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-[12px] font-medium text-[var(--ink-secondary)] transition-[border-color,color] duration-150 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                       >
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Locate</span>
@@ -275,7 +273,7 @@ export function AuditList({
                         type="button"
                         onClick={() => startEditing(item)}
                         aria-label={`Edit ${item.title}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-2 py-1 text-xs font-medium text-charcoal-muted hover:bg-sand/60 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-[12px] font-medium text-[var(--ink-muted)] transition-[border-color,color] duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
                       >
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Edit</span>
@@ -290,7 +288,7 @@ export function AuditList({
                           ? `Restore ${item.title}`
                           : `Dismiss ${item.title}`
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-2 py-1 text-xs font-medium text-charcoal-muted hover:bg-sand/60 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-[12px] font-medium text-[var(--ink-muted)] transition-[border-color,color] duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
                     >
                       {item.dismissed ? (
                         <>
@@ -308,56 +306,56 @@ export function AuditList({
                 </div>
 
                 {isEditing ? (
-                  <div className="mt-3 space-y-3 rounded-lg border border-warm-border bg-cream/60 p-3">
+                  <div className="mt-3.5 space-y-3 rounded-[16px] bg-[var(--bg-canvas)]/80 p-4">
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-medium text-charcoal">
+                      <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">
                         Status
                         <select
                           value={draftStatus}
                           onChange={(e) =>
                             setDraftStatus(e.target.value as RequirementStatus)
                           }
-                          className="mt-1 w-full rounded-lg border border-warm-border bg-paper px-2.5 py-1.5 text-xs text-charcoal focus:border-bronze focus:outline-none"
+                          className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                         >
                           <option value="confirmed">Confirmed</option>
                           <option value="unclear">Unclear</option>
                           <option value="missing">Missing</option>
                         </select>
                       </label>
-                      <label className="block text-xs font-medium text-charcoal">
-                        Risk Level
+                      <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">
+                        Risk level
                         <select
                           value={draftRisk}
                           onChange={(e) =>
                             setDraftRisk(e.target.value as RiskLevel)
                           }
-                          className="mt-1 w-full rounded-lg border border-warm-border bg-paper px-2.5 py-1.5 text-xs text-charcoal focus:border-bronze focus:outline-none"
+                          className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                         >
-                          <option value="high">High Risk</option>
-                          <option value="medium">Medium Risk</option>
-                          <option value="low">Low Risk</option>
+                          <option value="high">High risk</option>
+                          <option value="medium">Medium risk</option>
+                          <option value="low">Low risk</option>
                         </select>
                       </label>
                     </div>
 
-                    <label className="block text-xs font-medium text-charcoal">
-                      Requirement Detail
+                    <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">
+                      Requirement detail
                       <textarea
                         rows={2}
                         value={draftDetail}
                         onChange={(e) => setDraftDetail(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-warm-border bg-paper px-3 py-2 text-xs text-charcoal focus:border-bronze focus:outline-none"
+                        className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-2 text-[14px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                       />
                     </label>
 
                     {draftStatus !== "confirmed" && (
-                      <label className="block text-xs font-medium text-charcoal">
-                        Clarifying Question for Client
+                      <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">
+                        Clarifying question for client
                         <input
                           type="text"
                           value={draftQuestion}
                           onChange={(e) => setDraftQuestion(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs text-charcoal focus:border-bronze focus:outline-none"
+                          className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                         />
                       </label>
                     )}
@@ -366,7 +364,7 @@ export function AuditList({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal-muted hover:text-charcoal"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Cancel</span>
@@ -374,16 +372,18 @@ export function AuditList({
                       <button
                         type="button"
                         onClick={() => saveEditing(item)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-charcoal px-3 py-1.5 text-xs font-medium text-paper hover:opacity-90"
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-obsidian)] px-4 py-1.5 text-[13px] font-semibold text-white hover:opacity-90"
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Save Changes</span>
+                        <span>Save changes</span>
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-2.5 space-y-2">
-                    <p className="text-sm text-charcoal">{item.detail}</p>
+                  <div className="mt-2.5 space-y-2.5">
+                    <p className="text-[14px] leading-relaxed text-[var(--ink-primary)]">
+                      {item.detail}
+                    </p>
 
                     {item.quoteSpan && (
                       <button
@@ -391,10 +391,10 @@ export function AuditList({
                         onClick={() =>
                           onHighlightQuote(item.quoteSpan, item.id, item.status)
                         }
-                        className="flex w-full items-start gap-2 rounded-lg border border-warm-border/80 bg-cream/70 px-3 py-2 text-left text-xs text-charcoal-muted transition hover:border-bronze hover:bg-sand/50 focus-visible:outline-2 focus-visible:outline-bronze"
+                        className="flex w-full items-start gap-2 rounded-[12px] bg-[var(--bg-canvas)]/80 px-3.5 py-2.5 text-left text-[13px] text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--accent-soft)]/70 focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                       >
                         <Quote
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-bronze"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]"
                           aria-hidden="true"
                         />
                         <span className="italic">
@@ -403,17 +403,17 @@ export function AuditList({
                       </button>
                     )}
 
-                    <p className="text-xs leading-relaxed text-charcoal-muted">
-                      <strong className="font-medium text-charcoal">
+                    <p className="text-[13px] leading-relaxed text-[var(--ink-muted)]">
+                      <strong className="font-semibold text-[var(--ink-secondary)]">
                         Why this matters:
                       </strong>{" "}
                       {item.riskRationale}
                     </p>
 
                     {item.clarifyingQuestion && item.status !== "confirmed" && (
-                      <p className="rounded-lg border border-unclear-border/70 bg-unclear-bg/40 px-3 py-1.5 text-xs text-charcoal">
-                        <strong className="font-semibold text-unclear-text">
-                          Suggested Question:
+                      <p className="rounded-[12px] bg-[var(--status-unclear-bg)] px-3.5 py-2 text-[13px] text-[var(--ink-primary)]">
+                        <strong className="font-semibold text-[var(--status-unclear-text)]">
+                          Suggested question:
                         </strong>{" "}
                         {item.clarifyingQuestion}
                       </p>
@@ -423,6 +423,23 @@ export function AuditList({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {gapCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+          <p className="text-[13px] text-[var(--ink-muted)] tabular-nums">
+            {gapCount} open {gapCount === 1 ? "gap" : "gaps"} ready for rapid
+            triage in Grill Mode.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenGrillMode}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Flame className="h-3.5 w-3.5 text-[#ffe81a]" aria-hidden="true" />
+            <span>Open Grill Mode</span>
+          </button>
         </div>
       )}
     </section>

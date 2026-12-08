@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Edit3, FileText, X } from "lucide-react";
+import { Check, Edit3, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TO_BE_CONFIRMED } from "@/lib/apiContracts";
 import type {
@@ -28,31 +28,31 @@ const BRIEF_SECTIONS: SectionConfig[] = [
   {
     key: "features",
     category: "features",
-    label: "Features & Functionality",
+    label: "Features & functionality",
     helper: "Verified functional behaviors, integrations, and user flows.",
   },
   {
     key: "constraints",
     category: "constraints",
-    label: "Constraints & Standards",
+    label: "Constraints & standards",
     helper: "Tech stack, platform, budget, accessibility, or brand boundaries.",
   },
   {
     key: "timeline",
     category: "timeline",
-    label: "Timeline & Milestones",
+    label: "Timeline & milestones",
     helper: "Concrete target launch dates and review checkpoints.",
   },
   {
     key: "responsibilities",
     category: "responsibilities",
-    label: "Client vs. Freelancer Responsibilities",
+    label: "Client vs. freelancer responsibilities",
     helper: "Who supplies copy, photography, credentials, and domain access.",
   },
   {
     key: "definitionOfDone",
     category: "definition_of_done",
-    label: "Definition of Done",
+    label: "Definition of done",
     helper: "Final approval stakeholder, QA checks, and revision rounds.",
   },
 ];
@@ -126,78 +126,69 @@ export function DraftBriefEditor({
   };
 
   return (
-    <section aria-label="Fact-Verified Draft Brief Editor" className="space-y-4">
-      <div className="rounded-xl border border-warm-border bg-sand/45 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg border border-warm-border bg-paper text-bronze">
-              <FileText className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div className="flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#96522F]">
-                Fact-Only Draft Brief
-              </p>
-              {editingField === "projectTitle" ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={draftValue}
-                    onChange={(e) => setDraftValue(e.target.value)}
-                    aria-label="Project Title"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") saveEdit("projectTitle");
-                      if (e.key === "Escape") setEditingField(null);
-                    }}
-                    className="rounded-lg border border-bronze bg-paper px-3 py-1.5 text-base font-semibold text-charcoal focus:outline-none"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={() => saveEdit("projectTitle")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-charcoal px-2.5 py-1.5 text-xs font-medium text-paper"
-                  >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Save</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingField(null)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-2.5 py-1.5 text-xs font-medium text-charcoal-muted"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Cancel</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-0.5 flex items-center gap-2">
-                  <h3 className="text-lg font-semibold text-charcoal">
-                    {briefSummary.projectTitle}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      startEdit("projectTitle", briefSummary.projectTitle)
-                    }
-                    aria-label="Edit project title"
-                    className="rounded p-1 text-charcoal-muted hover:bg-paper hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </div>
+    <section
+      aria-label="Fact-Verified Draft Brief Editor"
+      className="space-y-5"
+    >
+      <div className="border-b border-[var(--border-subtle)] pb-4">
+        {editingField === "projectTitle" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={draftValue}
+              onChange={(e) => setDraftValue(e.target.value)}
+              aria-label="Project Title"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveEdit("projectTitle");
+                if (e.key === "Escape") setEditingField(null);
+              }}
+              className="rounded-[12px] border border-[var(--accent-primary)] bg-white px-3.5 py-1.5 font-display text-[19px] font-semibold text-[var(--ink-primary)] focus:outline-none"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => saveEdit("projectTitle")}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-obsidian)] px-3.5 py-1.5 text-[13px] font-semibold text-white"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Save</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingField(null)}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[var(--ink-muted)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
+            </button>
           </div>
-        </div>
-        <p className="mt-2 text-xs text-charcoal-muted">
+        ) : (
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
+              {briefSummary.projectTitle}
+            </h2>
+            <button
+              type="button"
+              onClick={() =>
+                startEdit("projectTitle", briefSummary.projectTitle)
+              }
+              aria-label="Edit project title"
+              className="rounded-full p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]"
+            >
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
           Missing specifications stay explicitly marked{" "}
-          <span className="font-semibold text-missing-text">
+          <strong className="font-semibold text-[var(--status-missing-text)]">
             {TO_BE_CONFIRMED}
-          </span>{" "}
-          instead of being guessed. Click any section to edit.
+          </strong>{" "}
+          instead of being invented. Click any section to edit inline.
         </p>
       </div>
 
-      <div className="grid gap-3">
+      <div className="divide-y divide-[var(--border-subtle)]">
         {BRIEF_SECTIONS.map((sec) => {
           const value = briefSummary[sec.key];
           const isEditing = editingField === sec.key;
@@ -207,20 +198,15 @@ export function DraftBriefEditor({
             sectionProvenances.get(sec.key) ?? "to_be_confirmed";
 
           return (
-            <div
-              key={sec.key}
-              className={`rounded-xl border p-4 transition-colors ${
-                isUnconfirmed
-                  ? "border-missing-border/80 bg-missing-bg/20"
-                  : "border-warm-border bg-paper"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div key={sec.key} className="py-5 first:pt-1 last:pb-1">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h4 className="text-sm font-semibold text-charcoal">
+                  <h3 className="font-display text-[16px] font-semibold text-[var(--ink-primary)]">
                     {sec.label}
-                  </h4>
-                  <p className="text-xs text-charcoal-muted">{sec.helper}</p>
+                  </h3>
+                  <p className="text-[13px] text-[var(--ink-muted)]">
+                    {sec.helper}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -230,7 +216,7 @@ export function DraftBriefEditor({
                       type="button"
                       onClick={() => startEdit(sec.key, value)}
                       aria-label={`Edit ${sec.label}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-2.5 py-1 text-xs font-medium text-charcoal-muted hover:bg-sand/60 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-bronze"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
                     >
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Edit</span>
@@ -240,7 +226,7 @@ export function DraftBriefEditor({
               </div>
 
               {isEditing ? (
-                <div className="mt-3 space-y-2">
+                <div className="mt-3 space-y-2.5">
                   <textarea
                     rows={3}
                     value={draftValue}
@@ -249,14 +235,14 @@ export function DraftBriefEditor({
                     onKeyDown={(e) => {
                       if (e.key === "Escape") setEditingField(null);
                     }}
-                    className="w-full rounded-lg border border-bronze bg-paper px-3 py-2 text-sm text-charcoal focus:outline-none"
+                    className="w-full rounded-[14px] border border-[var(--accent-primary)] bg-white px-3.5 py-2.5 text-[14px] leading-relaxed text-[var(--ink-primary)] focus:outline-none"
                     autoFocus
                   />
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingField(null)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-warm-border bg-paper px-3 py-1.5 text-xs font-medium text-charcoal-muted hover:text-charcoal"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Cancel</span>
@@ -264,10 +250,10 @@ export function DraftBriefEditor({
                     <button
                       type="button"
                       onClick={() => saveEdit(sec.key)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-charcoal px-3 py-1.5 text-xs font-medium text-paper hover:opacity-90"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-obsidian)] px-4 py-1.5 text-[13px] font-semibold text-white hover:opacity-90"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Save Section</span>
+                      <span>Save section</span>
                     </button>
                   </div>
                 </div>
@@ -275,14 +261,15 @@ export function DraftBriefEditor({
                 <button
                   type="button"
                   onClick={() => startEdit(sec.key, value)}
-                  className="mt-2.5 w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-warm-border hover:bg-cream/60 focus-visible:outline-2 focus-visible:outline-bronze"
+                  className="mt-2.5 w-full rounded-[14px] px-3.5 py-2.5 text-left transition-colors duration-150 bg-[var(--bg-canvas)]/55 hover:bg-[var(--bg-canvas)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                 >
                   {isUnconfirmed ? (
-                    <span className="inline-flex items-center rounded-md border border-missing-border bg-missing-bg px-2.5 py-1 text-xs font-semibold text-missing-text">
-                      {TO_BE_CONFIRMED} — click to clarify or wait for client reply
+                    <span className="text-[13px] font-semibold text-[var(--status-missing-text)]">
+                      {TO_BE_CONFIRMED}. Click to clarify or wait for client
+                      reply.
                     </span>
                   ) : (
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-charcoal">
+                    <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--ink-primary)]">
                       {value}
                     </p>
                   )}

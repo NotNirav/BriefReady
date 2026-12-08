@@ -1,0 +1,877 @@
+"use client";
+
+import {
+  AlertCircle,
+  ArrowRight,
+  ArrowUpRight,
+  CheckSquare,
+  FileText,
+  Flame,
+  HelpCircle,
+  ListChecks,
+  Loader2,
+  Plus,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AuditList } from "@/components/AuditList";
+import { BrandMark } from "@/components/BrandMark";
+import { ClientQuestionsPanel } from "@/components/ClientQuestionsPanel";
+import { DeliverablesChecklist } from "@/components/DeliverablesChecklist";
+import { DraftBriefEditor } from "@/components/DraftBriefEditor";
+import { ExportToolbar } from "@/components/ExportToolbar";
+import { GrillModeModal } from "@/components/GrillModeModal";
+import {
+  type AuditStageFilter,
+  ReadinessMeter,
+} from "@/components/ReadinessMeter";
+import { ReplyReconcileBar } from "@/components/ReplyReconcileBar";
+import { SourcePanel } from "@/components/SourcePanel";
+import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/StatusBadges";
+import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
+import { MAX_MESSAGE_LENGTH } from "@/lib/apiContracts";
+import { consumePendingAudit } from "@/lib/pendingAudit";
+import {
+  getSamplePresetById,
+  SAMPLE_PRESETS,
+  type SamplePreset,
+} from "@/lib/samplePresets";
+import type { ProjectDomain } from "@/lib/schemas";
+
+const DOMAIN_OPTIONS: Array<{ value: ProjectDomain; label: string }> = [
+  { value: "web_dev", label: "Web Development" },
+  { value: "ui_ux", label: "UI/UX Design" },
+  { value: "content", label: "Content & Copywriting" },
+  { value: "general", label: "General" },
+];
+
+const PRESET_DOTS: Record<string, string> = {
+  "whatsapp-web-dev": "#eab308",
+  "saas-ui-ux-email": "#ec4899",
+  "coffee-landing-chat": "#2563eb",
+};
+
+const PRESET_SHORT_LABELS: Record<string, string> = {
+  "whatsapp-web-dev": "Bakery Web Dev",
+  "saas-ui-ux-email": "SaaS UI/UX Email",
+  "coffee-landing-chat": "Coffee Launch",
+};
+
+function DashboardStudioInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const {
+    state,
+    hydrated,
+    highlightedSpan,
+    highlightQuote,
+    activeTab,
+    setActiveTab,
+    isLoading,
+    isReconciling,
+    error,
+    clearError,
+    reconciliationSummary,
+    setReconciliationSummary,
+    grillModeOpen,
+    setGrillModeOpen,
+    runAudit,
+    reconcileReply,
+    clearSession,
+    updateAuditItem,
+    updateBriefSection,
+    toggleChecklistItem,
+    updateChecklistItem,
+    addChecklistItem,
+    deleteChecklistItem,
+    resolveViaGrillMode,
+    queueViaGrillMode,
+    dismissAuditItem,
+  } = useBriefState();
+
+  const [rawInput, setRawInput] = useState("");
+  const [selectedDomain, setSelectedDomain] =
+    useState<ProjectDomain>("web_dev");
+  const [auditFilter, setAuditFilter] = useState<AuditStageFilter>("all");
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const autoTriggerRef = useRef<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 2800);
+  };
+
+  // Auto-run incoming ?preset=<id> or ?pending=1 payload from the Landing Page
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const presetParam = searchParams.get("preset");
+    const pendingParam = searchParams.get("pending");
+    const triggerKey = presetParam
+      ? `preset:${presetParam}`
+      : pendingParam
+        ? `pending:${pendingParam}`
+        : null;
+
+    if (!triggerKey || autoTriggerRef.current === triggerKey) return;
+    autoTriggerRef.current = triggerKey;
+
+    if (presetParam) {
+      const preset = getSamplePresetById(presetParam);
+      if (preset) {
+        setRawInput(preset.rawText);
+        setSelectedDomain(preset.domain);
+        setAuditFilter("all");
+        void runAudit(preset.rawText, preset.domain).then((ok) => {
+          if (ok) showToast(`Loaded demo scenario: ${preset.label}`);
+          router.replace("/dashboard", { scroll: false });
+        });
+      }
+      return;
+    }
+
+    if (pendingParam === "1") {
+      const pending = consumePendingAudit();
+      if (pending) {
+        setRawInput(pending.rawText);
+        setSelectedDomain(pending.domain);
+        setAuditFilter("all");
+        void runAudit(pending.rawText, pending.domain).then((ok) => {
+          if (ok) showToast("Completed fact-verified scope audit");
+          router.replace("/dashboard", { scroll: false });
+        });
+      } else {
+        router.replace("/dashboard", { scroll: false });
+      }
+    }
+  }, [hydrated, searchParams, runAudit, router]);
+
+  const activePresetId = useMemo(() => {
+    if (!state) return "custom";
+    const initialRaw = state.messages[0]?.rawText.trim() ?? "";
+    const matched = SAMPLE_PRESETS.find((p) => p.rawText.trim() === initialRaw);
+    return matched ? matched.id : "custom";
+  }, [state]);
+
+  const stats = useMemo(() => {
+    if (!state) {
+      return {
+        gapCount: 0,
+        openQuestionsCount: 0,
+        checklistPending: 0,
+        openQuestions: [],
+      };
+    }
+    const activeAudit = state.auditItems.filter((item) => !item.dismissed);
+    const gapCount = activeAudit.filter(
+      (item) => item.status === "unclear" || item.status === "missing"
+    ).length;
+    const openQuestions = activeAudit.filter(
+      (item) =>
+        (item.status === "unclear" || item.status === "missing") &&
+        Boolean(item.clarifyingQuestion?.trim())
+    );
+    const checklistPending = state.checklist.filter((c) => !c.completed).length;
+
+    return {
+      gapCount,
+      openQuestionsCount: openQuestions.length,
+      checklistPending,
+      openQuestions,
+    };
+  }, [state]);
+
+  const handleSubmitAudit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rawInput.trim() || rawInput.length > MAX_MESSAGE_LENGTH) return;
+    setAuditFilter("all");
+    const ok = await runAudit(rawInput, selectedDomain);
+    if (ok) showToast("Fact-verified audit ready");
+  };
+
+  const handleRunPreset = async (preset: SamplePreset) => {
+    setRawInput(preset.rawText);
+    setSelectedDomain(preset.domain);
+    setAuditFilter("all");
+    const ok = await runAudit(preset.rawText, preset.domain);
+    if (ok) showToast(`Switched workspace to ${preset.label}`);
+  };
+
+  const handleScenarioSelect = async (value: string) => {
+    if (value === "new") {
+      clearSession();
+      setRawInput("");
+      setAuditFilter("all");
+      return;
+    }
+    const preset = getSamplePresetById(value);
+    if (preset) {
+      await handleRunPreset(preset);
+    }
+  };
+
+  const handleSelectPipelineStage = (filter: AuditStageFilter) => {
+    setAuditFilter(filter);
+    setActiveTab("audit");
+  };
+
+  const tabs: Array<{
+    id: WorkspaceTab;
+    label: string;
+    count?: number;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: "audit",
+      label: "Audit",
+      count: state?.readinessScore.totalActiveCount,
+      icon: <ListChecks className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: "brief",
+      label: "Draft brief",
+      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: "checklist",
+      label: "Checklist",
+      count: stats.checklistPending,
+      icon: <CheckSquare className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: "questions",
+      label: "Questions",
+      count: stats.openQuestionsCount,
+      icon: <HelpCircle className="h-4 w-4" aria-hidden="true" />,
+    },
+  ];
+
+  const isOverLimit = rawInput.length > MAX_MESSAGE_LENGTH;
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      {/* Unified OrbitBridge Sticky App Shell Header */}
+      <header className="no-print sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-6">
+            <BrandMark href="/" />
+
+            {/* Workspace Route Navigation (OrbitBridge Dark Active Pill) */}
+            {state && (
+              <nav
+                aria-label="Workspace views"
+                role="tablist"
+                onKeyDown={(e) => {
+                  const idx = tabs.findIndex((t) => t.id === activeTab);
+                  if (idx === -1) return;
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    const next = tabs[(idx + 1) % tabs.length];
+                    setActiveTab(next.id);
+                    document.getElementById(`nav-tab-${next.id}`)?.focus();
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+                    setActiveTab(prev.id);
+                    document.getElementById(`nav-tab-${prev.id}`)?.focus();
+                  }
+                }}
+                className="hidden md:flex items-center gap-1"
+              >
+                {tabs.map((tab) => {
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`nav-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`panel-${tab.id}`}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-[14px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+                        selected
+                          ? "bg-[var(--bg-obsidian)] text-white shadow-[var(--shadow-pill)]"
+                          : "text-[var(--ink-secondary)] hover:bg-[var(--bg-muted)]/70 hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {typeof tab.count === "number" && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[12px] font-semibold tabular-nums leading-none ${
+                            selected
+                              ? "bg-white/15 text-white"
+                              : "bg-white text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+
+          {/* Right Controls: Live Demo Scenario Switcher + New Brief */}
+          <div className="flex items-center gap-2">
+            <label htmlFor="scenario-switcher" className="sr-only">
+              Switch demo scenario
+            </label>
+            <select
+              id="scenario-switcher"
+              value={state ? activePresetId : "new"}
+              disabled={isLoading}
+              onChange={(e) => void handleScenarioSelect(e.target.value)}
+              className="h-9 w-[144px] sm:w-[200px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+            >
+              {state && activePresetId === "custom" && (
+                <option value="custom">Custom thread</option>
+              )}
+              <option value="new">+ New brief</option>
+              {SAMPLE_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {PRESET_SHORT_LABELS[preset.id] ?? preset.label}
+                </option>
+              ))}
+            </select>
+
+            {state && (
+              <button
+                type="button"
+                onClick={clearSession}
+                title="Clear browser session and start a new brief"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 sm:px-3.5 text-[13px] font-medium text-[var(--ink-secondary)] shadow-[var(--shadow-xs)] transition-[border-color,color,background-color] duration-150 hover:border-[var(--status-missing-border)] hover:bg-[var(--status-missing-bg)] hover:text-[var(--status-missing-text)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
+        {/* Error Banner */}
+        {error && (
+          <div
+            role="alert"
+            className="no-print mb-6 flex items-start justify-between gap-3 rounded-[18px] border border-[var(--status-missing-border)] bg-[var(--status-missing-bg)] px-4 py-3.5 text-[14px] text-[var(--status-missing-text)]"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <p>{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={clearError}
+              aria-label="Dismiss error"
+              className="rounded-full p-1 transition-colors hover:bg-white/60"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Loading State */}
+        {!hydrated || (isLoading && !state) ? (
+          <div className="space-y-5">
+            <div className="flex items-center gap-3 rounded-[20px] border border-[var(--border-subtle)] bg-white px-5 py-4 shadow-[var(--shadow-xs)]">
+              <Loader2
+                className="h-5 w-5 animate-spin text-[var(--accent-primary)]"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-display text-[16px] font-semibold text-[var(--ink-primary)]">
+                  {isLoading
+                    ? "Running fact-verified scope audit..."
+                    : "Restoring studio workspace..."}
+                </p>
+                <p className="text-[13px] text-[var(--ink-muted)]">
+                  Verifying verbatim quotes and checking vague delivery traps
+                  locally.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 xl:grid-cols-12">
+              <div className="xl:col-span-8 h-64 animate-pulse rounded-[24px] border border-[var(--border-subtle)] bg-white" />
+              <div className="xl:col-span-4 h-64 animate-pulse rounded-[24px] border border-[var(--border-subtle)] bg-white" />
+            </div>
+          </div>
+        ) : !state ? (
+          /* Direct Studio Intake View (Zero Marketing Banner) */
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="font-display text-[2rem] sm:text-[2.25rem] font-semibold tracking-[-0.035em] leading-tight text-[var(--ink-primary)]">
+                  New scope audit
+                </h1>
+                <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
+                  Paste a raw client message below or pick a pre-loaded scenario
+                  on the right.
+                </p>
+              </div>
+              <span className="text-[13px] font-medium text-[var(--ink-muted)]">
+                Browser-only stateless session
+              </span>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12 items-start">
+              {/* Left 8-col Composer Card */}
+              <form
+                onSubmit={handleSubmitAudit}
+                className="lg:col-span-8 rounded-[24px] border border-[var(--border-subtle)] bg-white p-6 sm:p-7 shadow-[var(--shadow-xs)] space-y-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label
+                    htmlFor="studio-message-input"
+                    className="font-display text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]"
+                  >
+                    Client message thread
+                  </label>
+
+                  {/* Connected Segmented Domain Toggle */}
+                  <div
+                    role="radiogroup"
+                    aria-label="Select project domain"
+                    className="inline-flex flex-wrap items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
+                  >
+                    {DOMAIN_OPTIONS.map((opt) => {
+                      const active = selectedDomain === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setSelectedDomain(opt.value)}
+                          className={`rounded-full px-3 py-1 text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                            active
+                              ? "bg-[var(--bg-obsidian)] text-white"
+                              : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <textarea
+                  id="studio-message-input"
+                  rows={8}
+                  value={rawInput}
+                  onChange={(e) => setRawInput(e.target.value)}
+                  placeholder="Paste the client's raw WhatsApp, email, or Slack message here with typos, slang, and contradictions intact..."
+                  className="w-full rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3.5 text-[15px] leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-[border-color,background-color] duration-150 focus:border-[var(--accent-primary)] focus:bg-white focus:outline-none"
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span
+                    className={`text-[13px] tabular-nums ${
+                      isOverLimit
+                        ? "font-semibold text-[var(--status-missing-text)]"
+                        : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {rawInput.length.toLocaleString()} /{" "}
+                    {MAX_MESSAGE_LENGTH.toLocaleString()} characters
+                  </span>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading || !rawInput.trim() || isOverLimit}
+                    className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-obsidian)] px-6 py-2.5 text-[14px] font-semibold text-white shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Auditing scope...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Run fact-verified audit</span>
+                        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+
+              {/* Right 4-col Quick Demo Presets List */}
+              <aside
+                aria-label="One-click demo presets"
+                className="lg:col-span-4 rounded-[24px] border border-[var(--border-subtle)] bg-white p-6 shadow-[var(--shadow-xs)]"
+              >
+                <h2 className="font-display text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
+                  One-click demo inputs
+                </h2>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Load a realistic messy client thread directly into the studio.
+                </p>
+
+                <div className="mt-4 divide-y divide-[var(--border-subtle)]">
+                  {SAMPLE_PRESETS.map((preset) => (
+                    <div key={preset.id} className="py-4 first:pt-2 last:pb-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor:
+                                PRESET_DOTS[preset.id] ?? "#2563eb",
+                            }}
+                            aria-hidden="true"
+                          />
+                          <h3 className="font-display text-[15px] font-semibold text-[var(--ink-primary)]">
+                            {preset.label}
+                          </h3>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                        {preset.channel} · {DOMAIN_LABELS[preset.domain]}
+                      </p>
+                      <p className="mt-2 text-[13px] leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
+                        &ldquo;{preset.rawText}&rdquo;
+                      </p>
+                      <div className="mt-3 flex items-center gap-4">
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => void handleRunPreset(preset)}
+                          className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent-primary)] transition-colors hover:text-[var(--accent-primary-hover)] disabled:opacity-50"
+                        >
+                          <span>Load and audit</span>
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => {
+                            setRawInput(preset.rawText);
+                            setSelectedDomain(preset.domain);
+                          }}
+                          className="text-[13px] font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)]"
+                        >
+                          Paste only
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            </div>
+          </div>
+        ) : (
+          /* Active OrbitBridge-Inspired Bento Studio Dashboard */
+          <>
+            <div className="no-print space-y-6">
+              {/* Page Title & Primary Action Row */}
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-display text-[1.75rem] sm:text-[2.15rem] font-semibold tracking-[-0.035em] leading-tight text-[var(--ink-primary)]">
+                    {state.briefSummary.projectTitle}
+                  </h1>
+                  <p className="text-[14px] text-[var(--ink-muted)] tabular-nums">
+                    {DOMAIN_LABELS[state.domain]} · {state.messages.length}{" "}
+                    {state.messages.length === 1 ? "message" : "messages"} ·{" "}
+                    {state.mode === "mock"
+                      ? "Deterministic verifier"
+                      : "Gemini + verifier"}{" "}
+                    · Browser-only session
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {stats.gapCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setGrillModeOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white shadow-[var(--shadow-pill)] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+                    >
+                      <Flame className="h-3.5 w-3.5 text-[#ffe81a]" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        Start Grill Mode ({stats.gapCount}{" "}
+                        {stats.gapCount === 1 ? "gap" : "gaps"})
+                      </span>
+                    </button>
+                  )}
+                  <ExportToolbar state={state} />
+                </div>
+              </div>
+
+              {/* Mobile View Switcher (visible below md where header nav collapses) */}
+              <div
+                role="tablist"
+                aria-label="Mobile workspace views"
+                className="grid grid-cols-2 gap-1.5 md:hidden rounded-[18px] border border-[var(--border-subtle)] bg-white p-1.5"
+              >
+                {tabs.map((tab) => {
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-[12px] px-3 py-2 text-[13px] font-semibold transition-[background-color,color] duration-150 ${
+                        selected
+                          ? "bg-[var(--bg-obsidian)] text-white"
+                          : "text-[var(--ink-muted)] hover:bg-[var(--bg-canvas)]"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {typeof tab.count === "number" && (
+                        <span className="tabular-nums opacity-80">
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Top Bento Analytics Row */}
+              <ReadinessMeter
+                score={state.readinessScore}
+                checklist={state.checklist}
+                openQuestionsCount={stats.openQuestionsCount}
+                activeFilter={auditFilter}
+                onSelectStage={handleSelectPipelineStage}
+                onJumpTab={setActiveTab}
+                onOpenGrillMode={() => setGrillModeOpen(true)}
+              />
+
+              {/* Split-Pane Studio (Locked Source Left / Active Workspace Right) */}
+              <div className="grid gap-6 lg:grid-cols-12 items-start">
+                <div className="lg:col-span-5 xl:col-span-4">
+                  <SourcePanel
+                    messages={state.messages}
+                    highlightedSpan={highlightedSpan}
+                    onClearHighlight={() => highlightQuote(null)}
+                    replyReconcileSlot={
+                      <ReplyReconcileBar
+                        messages={state.messages}
+                        domain={state.domain}
+                        isReconciling={isReconciling}
+                        reconciliationSummary={reconciliationSummary}
+                        onDismissSummary={() => setReconciliationSummary(null)}
+                        onReconcile={reconcileReply}
+                      />
+                    }
+                  />
+                </div>
+
+                <div className="lg:col-span-7 xl:col-span-8">
+                  <div
+                    role="tabpanel"
+                    id={`panel-${activeTab}`}
+                    aria-labelledby={`nav-tab-${activeTab}`}
+                    className="rounded-[24px] border border-[var(--border-subtle)] bg-white p-5 sm:p-6 shadow-[var(--shadow-xs)]"
+                  >
+                    {isReconciling && (
+                      <div
+                        aria-live="polite"
+                        className="mb-5 flex items-center gap-2.5 rounded-[14px] border border-[var(--status-clarified-border)] bg-[var(--status-clarified-bg)] px-4 py-2.5 text-[13px] font-medium text-[var(--status-clarified-text)]"
+                      >
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          Reconciling client reply and verifying new verbatim
+                          quotes...
+                        </span>
+                      </div>
+                    )}
+
+                    {activeTab === "audit" && (
+                      <AuditList
+                        auditItems={state.auditItems}
+                        highlightedSpan={highlightedSpan}
+                        filter={auditFilter}
+                        onFilterChange={setAuditFilter}
+                        onHighlightQuote={highlightQuote}
+                        onUpdateItem={updateAuditItem}
+                        onDismissItem={dismissAuditItem}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                      />
+                    )}
+
+                    {activeTab === "brief" && (
+                      <DraftBriefEditor
+                        briefSummary={state.briefSummary}
+                        auditItems={state.auditItems}
+                        onUpdateSection={updateBriefSection}
+                      />
+                    )}
+
+                    {activeTab === "checklist" && (
+                      <DeliverablesChecklist
+                        checklist={state.checklist}
+                        onToggleItem={toggleChecklistItem}
+                        onUpdateItem={updateChecklistItem}
+                        onAddItem={addChecklistItem}
+                        onDeleteItem={deleteChecklistItem}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                      />
+                    )}
+
+                    {activeTab === "questions" && (
+                      <ClientQuestionsPanel
+                        state={state}
+                        onUpdateQuestion={(itemId, question) =>
+                          updateAuditItem(itemId, {
+                            clarifyingQuestion: question,
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Print-Only Ink-Friendly Client Brief */}
+            <article className="hidden print-only space-y-6 p-4 text-black">
+              <header className="border-b border-gray-300 pb-4">
+                <p className="text-xs font-semibold text-gray-600">
+                  BriefReady Project Brief · {DOMAIN_LABELS[state.domain]}
+                </p>
+                <h1 className="mt-1 text-2xl font-bold">
+                  {state.briefSummary.projectTitle}
+                </h1>
+                <p className="mt-1 text-sm text-gray-700">
+                  Scope Readiness: {state.readinessScore.percentage}% (
+                  {state.readinessScore.riskTier.toUpperCase()} Risk) ·{" "}
+                  {state.readinessScore.confirmedCount} Confirmed /{" "}
+                  {state.readinessScore.unclearCount} Unclear /{" "}
+                  {state.readinessScore.missingCount} Missing
+                </p>
+              </header>
+
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold">Project Brief</h2>
+                <dl className="space-y-2 text-sm">
+                  <div>
+                    <dt className="font-semibold">Deliverables</dt>
+                    <dd>{state.briefSummary.deliverables}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Features</dt>
+                    <dd>{state.briefSummary.features}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Constraints</dt>
+                    <dd>{state.briefSummary.constraints}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Timeline</dt>
+                    <dd>{state.briefSummary.timeline}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Responsibilities</dt>
+                    <dd>{state.briefSummary.responsibilities}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Definition of Done</dt>
+                    <dd>{state.briefSummary.definitionOfDone}</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">
+                  Deliverables Checklist
+                </h2>
+                <ul className="list-disc pl-5 text-sm space-y-1">
+                  {state.checklist.map((item) => (
+                    <li key={item.id}>
+                      [{item.completed ? "x" : " "}] {item.title} (
+                      {CATEGORY_LABELS[item.category]})
+                      {item.blocked
+                        ? ` (BLOCKED: ${item.blockedReason ?? "Pending confirmation"})`
+                        : ""}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">
+                  Open Client Questions
+                </h2>
+                {stats.openQuestions.length === 0 ? (
+                  <p className="text-sm">
+                    None. All active requirements are confirmed.
+                  </p>
+                ) : (
+                  <ol className="list-decimal pl-5 text-sm space-y-1">
+                    {stats.openQuestions.map((item) => (
+                      <li key={item.id}>
+                        [{item.riskLevel.toUpperCase()}]{" "}
+                        {item.clarifyingQuestion}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </article>
+
+            {/* Interactive Grill Mode Modal */}
+            <GrillModeModal
+              open={grillModeOpen}
+              auditItems={state.auditItems}
+              readinessPercentage={state.readinessScore.percentage}
+              onClose={() => setGrillModeOpen(false)}
+              onClarify={resolveViaGrillMode}
+              onQueueForClient={queueViaGrillMode}
+              onDismiss={(itemId) => dismissAuditItem(itemId, true)}
+            />
+          </>
+        )}
+      </main>
+
+      {/* Subtle OrbitBridge-style Toast Feedback */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-full border border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-confirmed-text)] shadow-[var(--shadow-sm)]"
+        >
+          <Plus className="h-3.5 w-3.5 rotate-45 hidden" aria-hidden="true" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[var(--bg-canvas)] p-8">
+          <div className="mx-auto max-w-[1440px] h-64 animate-pulse rounded-[24px] border border-[var(--border-subtle)] bg-white" />
+        </div>
+      }
+    >
+      <DashboardStudioInner />
+    </Suspense>
+  );
+}
