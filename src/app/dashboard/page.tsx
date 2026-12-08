@@ -22,38 +22,38 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { AuditList } from "@/components/AuditList";
-import { BrandMark } from "@/components/BrandMark";
-import { ClientQuestionsPanel } from "@/components/ClientQuestionsPanel";
-import { ContradictionsBanner } from "@/components/ContradictionsBanner";
-import { DeliverablesChecklist } from "@/components/DeliverablesChecklist";
-import { DraftBriefEditor } from "@/components/DraftBriefEditor";
-import { ExportToolbar } from "@/components/ExportToolbar";
-import { GrillModeModal } from "@/components/GrillModeModal";
-import { JudgeSpotlightRow } from "@/components/JudgeSpotlightRow";
+import { AuditList } from "@/components/studio/AuditList";
+import { BrandMark } from "@/components/landing/BrandMark";
+import { ClientQuestionsPanel } from "@/components/studio/ClientQuestionsPanel";
+import { ContradictionsBanner } from "@/components/studio/ContradictionsBanner";
+import { DeliverablesChecklist } from "@/components/studio/DeliverablesChecklist";
+import { DraftBriefEditor } from "@/components/studio/DraftBriefEditor";
+import { ExportToolbar } from "@/components/studio/ExportToolbar";
+import { GrillModeModal } from "@/components/studio/GrillModeModal";
+import { JudgeSpotlightRow } from "@/components/studio/JudgeSpotlightRow";
 import {
   type AuditStageFilter,
   ReadinessMeter,
-} from "@/components/ReadinessMeter";
-import { ReplyReconcileBar } from "@/components/ReplyReconcileBar";
-import { SourcePanel } from "@/components/SourcePanel";
-import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/StatusBadges";
-import { WorkspaceHistoryDrawer } from "@/components/WorkspaceHistoryDrawer";
+} from "@/components/studio/ReadinessMeter";
+import { ReplyReconcileBar } from "@/components/studio/ReplyReconcileBar";
+import { SourcePanel } from "@/components/studio/SourcePanel";
+import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/ui/StatusBadges";
+import { WorkspaceHistoryDrawer } from "@/components/studio/WorkspaceHistoryDrawer";
 import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
-import { MAX_MESSAGE_LENGTH } from "@/lib/apiContracts";
-import { consumePendingAudit } from "@/lib/pendingAudit";
+import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
+import { consumePendingAudit } from "@/lib/utils/pendingAudit";
 import {
   getSamplePresetById,
   SAMPLE_PRESETS,
   STRESS_DEMO_PRESET,
   type SamplePreset,
-} from "@/lib/samplePresets";
-import type { ProjectDomain } from "@/lib/schemas";
+} from "@/lib/data/samplePresets";
+import type { ProjectDomain } from "@/lib/core/schemas";
 import {
   decodeSnapshotHash,
   parseImportedBriefJson,
   SNAPSHOT_HASH_PREFIX,
-} from "@/lib/snapshot";
+} from "@/lib/utils/snapshot";
 
 const DOMAIN_OPTIONS: Array<{ value: ProjectDomain; label: string }> = [
   { value: "web_dev", label: "Web Development" },

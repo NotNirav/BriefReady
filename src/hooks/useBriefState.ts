@@ -5,8 +5,8 @@ import {
   API_ROUTES,
   ApiErrorResponseSchema,
   TO_BE_CONFIRMED,
-} from "@/lib/apiContracts";
-import { calculateReadiness } from "@/lib/readiness";
+} from "@/lib/core/apiContracts";
+import { calculateReadiness } from "@/lib/core/readiness";
 import {
   type AuditItem,
   type BriefState,
@@ -19,7 +19,7 @@ import {
   type ReconciliationSummary,
   type RequirementCategory,
   type RequirementStatus,
-} from "@/lib/schemas";
+} from "@/lib/core/schemas";
 
 export const BRIEFREADY_STORAGE_KEY = "briefready_session_v1";
 export const BRIEFREADY_HISTORY_KEY = "briefready_history_v1";

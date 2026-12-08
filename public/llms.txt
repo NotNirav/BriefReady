@@ -1,39 +1,47 @@
 # BriefReady
 
-> BriefReady is a stateless Next.js 15 + TypeScript + Tailwind CSS application powered by the Google Gemini API and a deterministic anti-hallucination verification engine that converts messy client messages (WhatsApp, email, Slack) into fact-verified, editable project briefs without inventing missing details.
+> BriefReady is a stateless Next.js 15 + TypeScript + Tailwind CSS v4 application powered by the Google Gemini API and a deterministic anti-hallucination verification engine that converts messy client messages (WhatsApp, email, Slack, Hinglish) into fact-verified, editable project briefs without inventing missing details.
+
+## Live Deployment
+- **Production App (Vercel):** https://brief-ready-three-mocha.vercel.app
+- **Studio Workspace:** https://brief-ready-three-mocha.vercel.app/dashboard
+- **1-Click Contradiction & Hinglish Stress Demo:** https://brief-ready-three-mocha.vercel.app/dashboard?preset=contradictory-hinglish-web
+- **Source Repository:** https://github.com/NotNirav/BriefReady
 
 ## Core Guarantees
-- **Zero Fabrication (`"To be confirmed"`):** Any unmentioned requirement, timeline, budget, constraint, or sign-off rule remains explicitly marked `"To be confirmed"`.
-- **Deterministic Verbatim Quote Verification (`src/lib/verifier.ts`):** Every `confirmed` + `client_quoted` item must match an exact or punctuation/whitespace-normalized substring in the client's raw messages with verified `[start, end)` character offsets (`rawText.slice(start, end) === quote`). Unverified claims are automatically demoted to `unclear` (`to_be_confirmed`, `quoteSpan: null`).
-- **Curated Vague-Term Trap Scanner (`src/lib/vagueLexicon.ts`):** Deterministically flags 15 subjective/unquantified phrases (`modern`, `simple`, `clean`, `quickly`, `ASAP`, `fast`, `soon`, `user-friendly`, `professional`, `etc.`, `similar to`, `nice`, `good-looking`, `lightweight`, `tight`) with delivery risk explanations and exact source offsets.
-- **Deterministic Contradiction & Scope-Tension Detector (`src/lib/contradictions.ts`):** Detects competing calendar deadlines, tight-budget-vs-complex-scope tensions, rush-timeline-vs-complexity tensions, and cross-message numeric/pricing reversals with clickable dual quote spans.
+- **Zero Fabrication ("To be confirmed"):** Any unmentioned requirement, timeline, budget, constraint, or sign-off rule remains explicitly marked `"To be confirmed"`.
+- **Deterministic Verbatim Quote Verification (`src/lib/core/verifier.ts`):** Every `confirmed` + `client_quoted` item must match an exact or punctuation/whitespace-normalized substring in the client's raw messages with verified `[start, end)` character offsets (`rawText.slice(start, end) === quote`). Unverified claims are automatically demoted to `unclear` (`to_be_confirmed`, `quoteSpan: null`).
+- **Curated Vague-Term Trap Scanner (`src/lib/core/vagueLexicon.ts`):** Deterministically flags 15 subjective/unquantified phrases (`modern`, `simple`, `clean`, `quickly`, `ASAP`, `fast`, `soon`, `user-friendly`, `professional`, `etc.`, `similar to`, `nice`, `good-looking`, `lightweight`, `tight`) with delivery risk explanations and exact source offsets.
+- **Deterministic Contradiction & Scope-Tension Detector (`src/lib/core/contradictions.ts`):** Detects competing calendar deadlines, tight-budget-vs-complex-scope tensions, rush-timeline-vs-complexity tensions, and cross-message numeric/pricing reversals with clickable dual quote spans.
 - **Stateless & Zero-Storage Server Architecture:** No database, no server-side session storage, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` on API responses, zero logging of client messages, and browser-only persistence (`localStorage` + `#snapshot=` URL fragments + `.briefready.json` backups).
 
 ## Application Routes & Endpoints
-- `/` (`src/app/page.tsx`, `src/components/LandingPage.tsx`): Product overview, interactive feature showcase, preset cards, and direct message composer.
-- `/dashboard` (`src/app/dashboard/page.tsx`): Split-pane Bento Studio workspace with locked Client Messages (`SourcePanel`), Contradictions Banner, Readiness Meter, Audit List, `/grill-me` Triage Modal, Draft Brief Editor, Deliverables Checklist, Client Questions Panel, Saved Briefs Drawer, Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Export Toolbar.
+- `/` (`src/app/page.tsx`, `src/components/landing/LandingPage.tsx`): Product overview, interactive feature showcase, preset cards, and direct message composer.
+- `/dashboard` (`src/app/dashboard/page.tsx`): Split-pane Bento Studio workspace with locked Client Messages (`SourcePanel`), Contradictions Banner, Judge Spotlight Row, Readiness Meter, Audit List, `/grill-me` Triage Modal, Draft Brief Editor, Deliverables Checklist, Client Questions Panel, Saved Briefs Drawer, Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Export Toolbar.
 - `POST /api/audit` (`src/app/api/audit/route.ts`): Validates `{ rawText, domain }` (max 20,000 chars, 100 KB payload cap), runs Gemini (`gemini-3.5-flash-lite` default with `gemini-3.5-flash` fallback and 1-retry repair pass) or deterministic mock mode (`USE_MOCK_AI=true`), then runs Zod + `verifyAuditItems` + `scanVagueTerms` + `detectContradictions` + `calculateReadiness`.
 - `POST /api/reconcile` (`src/app/api/reconcile/route.ts`): Reconciles `{ currentState, replyText }`, verifies resolution quotes strictly against the new `Client Reply #N` message index, flags new vague terms and cross-message contradictions, unblocks checklist items, and recalculates readiness.
 
 ## Key Modules
-- [src/lib/schemas.ts](src/lib/schemas.ts): Shared Zod schemas and TypeScript contracts (`BriefStateSchema`, `AuditItemSchema`, `ReconcileResponseSchema`).
-- [src/lib/verifier.ts](src/lib/verifier.ts): `findVerifiedSpan` and `verifyAuditItems` anti-hallucination auto-demotion engine.
-- [src/lib/vagueLexicon.ts](src/lib/vagueLexicon.ts): 15-term deterministic vague-phrase scanner (`scanVagueTerms`).
-- [src/lib/contradictions.ts](src/lib/contradictions.ts): Deterministic contradiction & scope-tension detector (`detectContradictions`).
-- [src/lib/readiness.ts](src/lib/readiness.ts): Weighted Scope-Readiness % and `low`/`medium`/`high` risk tier calculator (`calculateReadiness`).
-- [src/lib/snapshot.ts](src/lib/snapshot.ts): Zero-server `#snapshot=` URL hash encoder/decoder and `.briefready.json` serializer/validator.
-- [src/lib/geminiClient.ts](src/lib/geminiClient.ts): Structured `@google/genai` audit & reconciliation client with 1-retry repair pass.
-- [src/lib/domainTemplates.ts](src/lib/domainTemplates.ts): Domain checklists for `general`, `web_dev`, `ui_ux`, and `content`.
-- [src/lib/exporters.ts](src/lib/exporters.ts): Formatters for Email, WhatsApp/Slack, Markdown, and Plain Text.
-- [src/hooks/useBriefState.ts](src/hooks/useBriefState.ts): Client state hook with `localStorage` multi-brief history (`briefready_history_v1`), undo/redo stacks, and snapshot cloning.
+- [src/lib/core/schemas.ts](src/lib/core/schemas.ts): Shared Zod schemas and TypeScript contracts (`BriefStateSchema`, `AuditItemSchema`, `ReconcileResponseSchema`).
+- [src/lib/core/verifier.ts](src/lib/core/verifier.ts): `findVerifiedSpan` and `verifyAuditItems` anti-hallucination auto-demotion engine.
+- [src/lib/core/vagueLexicon.ts](src/lib/core/vagueLexicon.ts): 15-term deterministic vague-phrase scanner (`scanVagueTerms`).
+- [src/lib/core/contradictions.ts](src/lib/core/contradictions.ts): Deterministic contradiction & scope-tension detector (`detectContradictions`).
+- [src/lib/core/readiness.ts](src/lib/core/readiness.ts): Weighted Scope-Readiness % and `low`/`medium`/`high` risk tier calculator (`calculateReadiness`).
+- [src/lib/ai/geminiClient.ts](src/lib/ai/geminiClient.ts): Structured `@google/genai` audit & reconciliation client with 1-retry repair pass.
+- [src/lib/ai/mockResponses.ts](src/lib/ai/mockResponses.ts): Deterministic offline audit & reconciliation fallback wired to all verification guardrails.
+- [src/lib/data/domainTemplates.ts](src/lib/data/domainTemplates.ts): Domain checklists for `general`, `web_dev`, `ui_ux`, and `content`.
+- [src/lib/data/samplePresets.ts](src/lib/data/samplePresets.ts): Preloaded client scenarios plus `STRESS_DEMO_PRESET`.
+- [src/lib/utils/exporters.ts](src/lib/utils/exporters.ts): Formatters for Email, WhatsApp/Slack, Markdown, and Plain Text.
+- [src/lib/utils/snapshot.ts](src/lib/utils/snapshot.ts): Zero-server `#snapshot=` URL hash encoder/decoder and `.briefready.json` serializer/validator.
+- [src/hooks/useBriefState.ts](src/hooks/useBriefState.ts): Client state hook with `localStorage` multi-brief history (`briefready_history_v1`), 30-step undo/redo stacks, and snapshot cloning.
 
 ## Demos, Testing & Docs
 - [demos/README.md](demos/README.md) & [demos/run-demo.mjs](demos/run-demo.mjs): Automated CLI and incognito walkthrough (`npm run demo`).
 - [docs/stress-test-cases.json](docs/stress-test-cases.json): 7 messy, Hinglish, contradictory, and prompt-injection test cases.
-- [docs/round2-submission.md](docs/round2-submission.md): Round 2 build summary, architecture notes, changes since Round 1, known limitations, and the 3 Round 3 commitments.
-- [tests/](tests/): 11 Vitest suites covering verifier guardrails, vague lexicon, contradictions, readiness, exporters, stress corpus, snapshots/history, security headers, and backend/frontend demos (`npm test`).
+- [docs/round2-submission.md](docs/round2-submission.md): Round 2 build reference and the 3 Round 3 commitments.
+- [tests/unit/](tests/unit/), [tests/integration/](tests/integration/), [tests/security/](tests/security/): 11 Vitest suites (57 tests) covering verifier guardrails, vague lexicon, contradictions, readiness, exporters, stress corpus, snapshots/history, security headers, and backend/frontend demos (`npm test`).
 
 ## Round 3 Roadmap (Committed Improvements)
 1. **Multimodal Voice Note, Screenshot & PDF Ingestion:** Accept client voice notes, UI screenshots, and PDF specs via Gemini multimodal parsing with timestamp/page-anchored provenance spans.
 2. **Automated Scope-to-Estimate & Diffed Change-Order Generator:** Generate milestone effort/cost ranges from confirmed deliverables and auto-draft Change Order addenda when follow-up client replies expand locked scope.
-3. **Live Client Approval Portal & Workspace Integrations:** Signed client sign-off links for open `"To be confirmed"` items plus 1-click sync to Notion, Linear, and Slack.
+3. **Live Client Approval Portal & Workspace Integrations:** Interactive client sign-off links for open `"To be confirmed"` items plus 1-click sync to Notion, Linear, and Slack.

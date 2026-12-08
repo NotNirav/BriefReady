@@ -3,14 +3,14 @@ import {
   type ApiErrorResponse,
   MAX_AUDIT_BODY_BYTES,
   MAX_MESSAGE_LENGTH,
-} from "@/lib/apiContracts";
+} from "@/lib/core/apiContracts";
 import {
   GeminiParseError,
   GeminiUnavailableError,
   runGeminiAudit,
-} from "@/lib/geminiClient";
-import { buildMockAuditState } from "@/lib/mockResponses";
-import { AuditRequestSchema } from "@/lib/schemas";
+} from "@/lib/ai/geminiClient";
+import { buildMockAuditState } from "@/lib/ai/mockResponses";
+import { AuditRequestSchema } from "@/lib/core/schemas";
 
 const SECURITY_RESPONSE_HEADERS = {
   "Cache-Control": "no-store",

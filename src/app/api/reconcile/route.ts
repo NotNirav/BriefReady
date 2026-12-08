@@ -3,14 +3,14 @@ import {
   type ApiErrorResponse,
   MAX_MESSAGE_LENGTH,
   MAX_RECONCILE_BODY_BYTES,
-} from "@/lib/apiContracts";
+} from "@/lib/core/apiContracts";
 import {
   GeminiParseError,
   GeminiUnavailableError,
   runGeminiReconcile,
-} from "@/lib/geminiClient";
-import { buildMockReconcileResult } from "@/lib/mockResponses";
-import { ReconcileRequestSchema } from "@/lib/schemas";
+} from "@/lib/ai/geminiClient";
+import { buildMockReconcileResult } from "@/lib/ai/mockResponses";
+import { ReconcileRequestSchema } from "@/lib/core/schemas";
 
 const SECURITY_RESPONSE_HEADERS = {
   "Cache-Control": "no-store",
