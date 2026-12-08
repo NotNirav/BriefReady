@@ -30,6 +30,7 @@ import { DeliverablesChecklist } from "@/components/DeliverablesChecklist";
 import { DraftBriefEditor } from "@/components/DraftBriefEditor";
 import { ExportToolbar } from "@/components/ExportToolbar";
 import { GrillModeModal } from "@/components/GrillModeModal";
+import { JudgeSpotlightRow } from "@/components/JudgeSpotlightRow";
 import {
   type AuditStageFilter,
   ReadinessMeter,
@@ -457,10 +458,14 @@ function DashboardStudioInner() {
             <button
               type="button"
               onClick={() => setHistoryDrawerOpen(true)}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)]"
+              aria-label={`Saved briefs (${savedBriefs.length})`}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)]"
             >
               <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-              <span className="tabular-nums">Briefs ({savedBriefs.length})</span>
+              <span className="hidden sm:inline">Briefs</span>
+              <span className="tabular-nums text-[12px] font-semibold">
+                {savedBriefs.length}
+              </span>
             </button>
 
             <label htmlFor="scenario-switcher" className="sr-only">
@@ -471,7 +476,7 @@ function DashboardStudioInner() {
               value={state ? activePresetId : "new"}
               disabled={isLoading}
               onChange={(e) => void handleScenarioSelect(e.target.value)}
-              className="h-9 w-[136px] sm:w-[190px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-3 text-[13px] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+              className="h-9 w-[112px] sm:w-[190px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-2.5 sm:px-3 text-[13px] font-medium leading-normal text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
             >
               {state && activePresetId === "custom" && (
                 <option value="custom">Custom thread</option>
@@ -497,7 +502,7 @@ function DashboardStudioInner() {
                   }
                 }}
                 title="Clear browser session and start a new brief"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 sm:px-3.5 text-[13px] font-medium text-[var(--ink-secondary)] shadow-[var(--shadow-xs)] transition-[border-color,color,background-color] duration-150 hover:border-[var(--status-missing-border)] hover:bg-[var(--status-missing-bg)] hover:text-[var(--status-missing-text)]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 sm:px-3.5 text-[13px] font-medium text-[var(--ink-secondary)] shadow-[var(--shadow-xs)] transition-[border-color,color,background-color] duration-150 hover:border-[var(--status-missing-border)] hover:bg-[var(--status-missing-bg)] hover:text-[var(--status-missing-text)]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Reset</span>
@@ -858,6 +863,25 @@ function DashboardStudioInner() {
                 onOpenGrillMode={() => setGrillModeOpen(true)}
               />
 
+              {/* OrbitBridge-Inspired Middle Spotlight Row */}
+              <JudgeSpotlightRow
+                state={state}
+                highlightedSpan={highlightedSpan}
+                isReconciling={isReconciling}
+                onHighlightQuote={highlightQuote}
+                onOpenGrillMode={() => setGrillModeOpen(true)}
+                onSimulateReply={(replyText) => {
+                  void reconcileReply(replyText).then((summary) => {
+                    if (summary) {
+                      showToast(
+                        `Reply reconciled: ${summary.resolvedCount} gaps resolved`
+                      );
+                    }
+                  });
+                }}
+                onJumpTab={setActiveTab}
+              />
+
               {/* Deterministic Contradiction & Scope-Tension Banner */}
               <ContradictionsBanner
                 messages={state.messages}
@@ -871,7 +895,9 @@ function DashboardStudioInner() {
                 <div className="lg:col-span-5 xl:col-span-4">
                   <SourcePanel
                     messages={state.messages}
+                    auditItems={state.auditItems}
                     highlightedSpan={highlightedSpan}
+                    onHighlightQuote={highlightQuote}
                     onClearHighlight={() => highlightQuote(null)}
                     replyReconcileSlot={
                       <ReplyReconcileBar

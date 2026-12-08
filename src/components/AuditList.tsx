@@ -224,6 +224,13 @@ export function AuditList({
             const isEditing = editingId === item.id;
             const hasVerifiedQuote = Boolean(item.quoteSpan);
 
+            const accentBorder =
+              item.status === "confirmed"
+                ? "border-l-[#16a34a]"
+                : item.status === "unclear"
+                  ? "border-l-[#f59e0b]"
+                  : "border-l-[#e11d48]";
+
             return (
               <article
                 key={item.id}
@@ -232,8 +239,8 @@ export function AuditList({
                     onHighlightQuote(item.quoteSpan, item.id, item.status);
                   }
                 }}
-                className={`py-5 first:pt-1 last:pb-1 transition-[background-color] duration-150 rounded-[14px] ${
-                  isHighlighted ? "bg-[var(--accent-soft)]/50 px-3 -mx-3" : ""
+                className={`py-5 first:pt-2 last:pb-2 pl-4 border-l-[3px] transition-[background-color] duration-150 rounded-r-[14px] ${accentBorder} ${
+                  isHighlighted ? "bg-[var(--accent-soft)]/55 pr-3" : ""
                 } ${item.dismissed ? "opacity-65" : ""}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
