@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { TO_BE_CONFIRMED } from "../core/apiContracts";
+import { mediaLabel, type MediaMetadata } from "../core/mediaContracts";
 import {
   contradictionsToAuditItems,
   detectContradictions,
@@ -45,6 +46,7 @@ export interface GeminiGenerateParams {
   model: string;
   systemInstruction: string;
   contents: string;
+  inlineData?: { mimeType: string; data: string };
   responseSchema: Schema;
 }
 
@@ -228,7 +230,7 @@ const RECONCILE_RESPONSE_SCHEMA: Schema = {
 const PRIMARY_DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_DEFAULT_MODEL = "gemini-3.5-flash";
 
-function getDefaultModelName(): string {
+export function getDefaultModelName(): string {
   return process.env.GEMINI_MODEL?.trim() || PRIMARY_DEFAULT_MODEL;
 }
 
@@ -242,7 +244,7 @@ function isTransientOrMissingModelError(error: unknown): boolean {
   );
 }
 
-function createDefaultGenerateFn(): GeminiGenerateFn {
+export function createDefaultGenerateFn(): GeminiGenerateFn {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiUnavailableError(
@@ -259,7 +261,9 @@ function createDefaultGenerateFn(): GeminiGenerateFn {
   ): Promise<string> => {
     const response = await ai.models.generateContent({
       model,
-      contents: params.contents,
+      contents: params.inlineData
+        ? [{ role: "user", parts: [{ text: params.contents }, { inlineData: params.inlineData }] }]
+        : params.contents,
       config: {
         systemInstruction: params.systemInstruction,
         temperature: 0.1,
@@ -532,7 +536,8 @@ function buildSynchronizedChecklist(
 export async function runGeminiAudit(
   rawText: string,
   domain: ProjectDomain,
-  clientOverride?: GeminiGenerateFn
+  clientOverride?: GeminiGenerateFn,
+  mediaMetadata?: MediaMetadata
 ): Promise<BriefState> {
   const validDomain = ProjectDomainSchema.parse(domain);
   const generateFn = clientOverride ?? createDefaultGenerateFn();
@@ -541,6 +546,7 @@ export async function runGeminiAudit(
 
   const initialContents = [
     `Analyze the following client message for domain "${validDomain}".`,
+    `Source: ${mediaLabel(mediaMetadata)}`,
     "<client_message>",
     rawText,
     "</client_message>",
@@ -550,7 +556,8 @@ export async function runGeminiAudit(
   const initialMessage: ClientMessage = {
     id: "msg-0",
     index: 0,
-    label: "Initial Request",
+    label: mediaMetadata ? `Initial Request · ${mediaLabel(mediaMetadata)}` : "Initial Request",
+    mediaMetadata,
     rawText,
     timestamp: now,
   };
@@ -631,7 +638,9 @@ export async function runGeminiAudit(
     detectContradictions([initialMessage]),
     preConflictItems
   );
-  const allAuditItems = [...preConflictItems, ...conflictItems];
+  const allAuditItems = verifyAuditItems([initialMessage], [
+    ...preConflictItems, ...conflictItems,
+  ]).items;
   const briefSummary = enforceBriefSummaryFacts(
     parsed.data.briefSummary,
     allAuditItems
@@ -680,7 +689,8 @@ function buildReconcileSystemInstruction(currentState: BriefState): string {
 export async function runGeminiReconcile(
   currentState: BriefState,
   replyText: string,
-  clientOverride?: GeminiGenerateFn
+  clientOverride?: GeminiGenerateFn,
+  mediaMetadata?: MediaMetadata
 ): Promise<ReconcileResponse> {
   const generateFn = clientOverride ?? createDefaultGenerateFn();
   const model = getDefaultModelName();
@@ -690,7 +700,8 @@ export async function runGeminiReconcile(
   const newMessage: ClientMessage = {
     id: `msg-${nextIndex}`,
     index: nextIndex,
-    label: `Client Reply #${nextIndex}`,
+    label: `Client Reply #${nextIndex}${mediaMetadata ? " · " + mediaLabel(mediaMetadata) : ""}`,
+    mediaMetadata,
     rawText: replyText,
     timestamp: now,
   };
@@ -699,6 +710,7 @@ export async function runGeminiReconcile(
 
   const initialContents = [
     `Current brief summary JSON: ${JSON.stringify(currentState.briefSummary)}`,
+    `Source: ${mediaLabel(mediaMetadata)}`,
     "<client_reply>",
     replyText,
     "</client_reply>",
@@ -888,7 +900,9 @@ export async function runGeminiReconcile(
     detectContradictions(updatedMessages),
     preConflictMerged
   );
-  const finalAuditItems = [...preConflictMerged, ...newConflictItems];
+  const finalAuditItems = verifyAuditItems(updatedMessages, [
+    ...preConflictMerged, ...newConflictItems,
+  ]).items;
 
   const newItemIds = [
     ...dedupedNewItems.map((i) => i.id),

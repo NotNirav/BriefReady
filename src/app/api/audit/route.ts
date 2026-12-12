@@ -95,7 +95,8 @@ export async function POST(request: Request) {
   if (useMock) {
     const mockState = buildMockAuditState(
       parsed.data.rawText,
-      parsed.data.domain
+      parsed.data.domain,
+      parsed.data.mediaMetadata
     );
     return NextResponse.json(mockState, {
       status: 200,
@@ -106,7 +107,9 @@ export async function POST(request: Request) {
   try {
     const liveState = await runGeminiAudit(
       parsed.data.rawText,
-      parsed.data.domain
+      parsed.data.domain,
+      undefined,
+      parsed.data.mediaMetadata
     );
     return NextResponse.json(liveState, {
       status: 200,

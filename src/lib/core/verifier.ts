@@ -153,7 +153,7 @@ export function findVerifiedSpan(
   quote: string,
   preferredStart?: number
 ): VerifiedSpanResult {
-  if (!rawText || !quote) {
+  if (!rawText || !quote?.trim()) {
     return { verified: false, quote: "", start: -1, end: -1, matchType: "none" };
   }
 
@@ -227,6 +227,26 @@ export function findVerifiedSpan(
   return { verified: false, quote: "", start: -1, end: -1, matchType: "none" };
 }
 
+export function mediaLocation(
+  message: ClientMessage,
+  span: Pick<QuoteSpan, "start" | "end">
+): QuoteSpan["mediaAnchor"] {
+  const media = message.mediaMetadata;
+  if (!media || media.kind === "text") return;
+  const matches = media.anchors.filter(a => a.start < span.end && span.start < a.end);
+  const first = matches[0];
+  if (!first) return;
+  if (media.kind === "audio") {
+    return {
+      audioStartSec: first.audioStartSec,
+      audioEndSec: Math.max(...matches.map(a => a.audioEndSec!)),
+    };
+  }
+  if (media.kind === "pdf") return { pageNumber: first.pageNumber };
+  const start = Math.max(span.start, first.start);
+  return { excerpt: message.rawText.slice(start, Math.min(span.end, first.end, start + 160)) };
+}
+
 function appendAutoDemotionRationale(existing: string): string {
   if (existing.includes(AUTO_DEMOTION_RATIONALE)) {
     return existing;
@@ -289,7 +309,9 @@ export function verifyAuditItems(
       );
 
       if (spanMatch.verified) {
+        const mediaAnchor = mediaLocation(targetMsg, spanMatch);
         const verifiedQuoteSpan: QuoteSpan = {
+          ...(mediaAnchor && { mediaAnchor }),
           messageIndex: targetMsg.index,
           quote: spanMatch.quote,
           start: spanMatch.start,

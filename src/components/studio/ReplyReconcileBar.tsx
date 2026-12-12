@@ -13,8 +13,11 @@ import {
 import { useMemo, useState } from "react";
 import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
 import { SAMPLE_PRESETS } from "@/lib/data/samplePresets";
+import { useAttachment } from "@/hooks/useAttachment";
+import { AttachmentDropzone } from "./AttachmentDropzone";
 import type {
   ClientMessage,
+  MediaMetadata,
   ProjectDomain,
   ReconciliationSummary,
 } from "@/lib/core/schemas";
@@ -25,7 +28,7 @@ interface ReplyReconcileBarProps {
   isReconciling: boolean;
   reconciliationSummary: ReconciliationSummary | null;
   onDismissSummary: () => void;
-  onReconcile: (replyText: string) => Promise<ReconciliationSummary | null>;
+  onReconcile: (replyText: string, mediaMetadata?: MediaMetadata) => Promise<ReconciliationSummary | null>;
 }
 
 export function ReplyReconcileBar({
@@ -55,13 +58,15 @@ export function ReplyReconcileBar({
     );
   }, [messages, domain]);
 
-  const isOverLimit = replyText.length > MAX_MESSAGE_LENGTH;
+  const upload = useAttachment(replyText, isReconciling);
+  const { isOverLimit } = upload;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim() || isOverLimit || isReconciling) return;
-    const result = await onReconcile(replyText);
+    if (!upload.canSubmit) return;
+    const result = await onReconcile(upload.message.rawText, upload.message.mediaMetadata);
     if (result) {
+      upload.reset();
       setReplyText("");
       setExpanded(false);
     }
@@ -109,7 +114,7 @@ export function ReplyReconcileBar({
             className="h-4 w-4 text-[var(--accent-primary)]"
             aria-hidden="true"
           />
-          <span>Paste client follow-up reply</span>
+          <span>Paste or attach a client reply</span>
         </span>
         {expanded ? (
           <ChevronUp
@@ -127,6 +132,7 @@ export function ReplyReconcileBar({
       {expanded && (
         <form
           onSubmit={handleSubmit}
+          {...upload.dropProps}
           className="space-y-3 rounded-[16px] border border-[var(--border-subtle)] bg-white p-3.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +145,11 @@ export function ReplyReconcileBar({
             {matchingSampleReply && (
               <button
                 type="button"
-                onClick={() => setReplyText(matchingSampleReply)}
+                disabled={isReconciling}
+                onClick={() => {
+                  upload.reset();
+                  setReplyText(matchingSampleReply);
+                }}
                 className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)]"
               >
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -152,12 +162,14 @@ export function ReplyReconcileBar({
             id="follow-up-reply-input"
             rows={4}
             value={replyText}
+            disabled={isReconciling}
             onChange={(e) => setReplyText(e.target.value)}
             placeholder="Paste the client's follow-up answers here to resolve open gaps with verified quotes..."
             className="w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3 py-2 text-[13px] leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-[border-color,background-color] duration-150 focus:border-[var(--accent-primary)] focus:bg-white focus:outline-none"
           />
 
-          <div className="flex items-center justify-between gap-2">
+          <AttachmentDropzone upload={upload} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-[12px] tabular-nums ${
                 isOverLimit
@@ -165,13 +177,13 @@ export function ReplyReconcileBar({
                   : "text-[var(--ink-muted)]"
               }`}
             >
-              {replyText.length.toLocaleString()} /{" "}
+              {upload.message.rawText.length.toLocaleString()} /{" "}
               {MAX_MESSAGE_LENGTH.toLocaleString()}
             </span>
 
             <button
               type="submit"
-              disabled={isReconciling || !replyText.trim() || isOverLimit}
+              disabled={!upload.canSubmit}
               className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-1.5 text-[13px] font-semibold text-white transition-[opacity] duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {isReconciling ? (

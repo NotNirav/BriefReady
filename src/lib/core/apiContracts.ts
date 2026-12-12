@@ -14,6 +14,7 @@ export const MAX_INTEGRATION_BODY_BYTES = 400_000;
 export const TO_BE_CONFIRMED = "To be confirmed";
 
 export const API_ROUTES = {
+  INGEST: "/api/ingest",
   AUDIT: "/api/audit",
   RECONCILE: "/api/reconcile",
   SIGNOFF: "/api/signoff",

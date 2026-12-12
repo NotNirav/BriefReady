@@ -1,4 +1,6 @@
 import { TO_BE_CONFIRMED } from "../core/apiContracts";
+import { isMediaMime, mediaKindFor, mediaLabel, type MediaMetadata } from "../core/mediaContracts";
+import { buildIngestResult } from "./multimodalIngest";
 import {
   contradictionsToAuditItems,
   detectContradictions,
@@ -17,6 +19,35 @@ import type {
 } from "../core/schemas";
 import { scanVagueTerms, VAGUE_LEXICON } from "../core/vagueLexicon";
 import { findVerifiedSpan, verifyAuditItems } from "../core/verifier";
+
+export function buildMockIngestResult(source: Pick<File, "name" | "type">) {
+  if (!isMediaMime(source.type)) throw new Error("Unsupported media type.");
+  const warnings = ["Demo extraction uses sample text. The uploaded file was not transcribed or read."];
+  switch (mediaKindFor(source.type)) {
+    case "audio":
+      return buildIngestResult(source, {
+        warnings,
+        segments: [
+          { startSec: 0, endSec: 4, text: "We need a landing page with a contact form." },
+          { startSec: 4, endSec: 9, text: "Launch on Friday. Keep it modern." },
+        ],
+      });
+    case "pdf":
+      return buildIngestResult(source, {
+        warnings,
+        segments: [
+          { pageNumber: 1, text: "Deliver a five-page website with a booking form." },
+          { pageNumber: 2, text: "We will provide brand assets by Monday. Launch on Friday." },
+        ],
+      });
+    case "image":
+      return buildIngestResult(source, {
+        warnings,
+        segments: [{ text: "Add a checkout button.\nLaunch on Friday. Keep the layout clean." }],
+        visualObservations: ["A blue button appears below the order summary."],
+      });
+  }
+}
 
 function containsVagueTrap(text: string): boolean {
   return VAGUE_LEXICON.some((entry) =>
@@ -90,14 +121,16 @@ function extractConcreteLeadQuote(rawText: string): string {
  */
 export function buildMockAuditState(
   rawText: string,
-  domain: ProjectDomain
+  domain: ProjectDomain,
+  mediaMetadata?: MediaMetadata
 ): BriefState {
   const now = new Date().toISOString();
   const template = getDomainTemplate(domain);
   const initialMessage: ClientMessage = {
     id: "msg-0",
     index: 0,
-    label: "Initial Request",
+    label: mediaMetadata ? `Initial Request · ${mediaLabel(mediaMetadata)}` : "Initial Request",
+    mediaMetadata,
     rawText,
     timestamp: now,
   };
@@ -185,7 +218,9 @@ export function buildMockAuditState(
     detectContradictions([initialMessage]),
     preConflictItems
   );
-  const allAuditItems = [...preConflictItems, ...conflictItems];
+  const allAuditItems = verifyAuditItems([initialMessage], [
+    ...preConflictItems, ...conflictItems,
+  ]).items;
 
   const confirmedByCategory = new Map<RequirementCategory, string[]>();
   for (const item of allAuditItems) {
@@ -257,14 +292,16 @@ export function buildMockAuditState(
  */
 export function buildMockReconcileResult(
   currentState: BriefState,
-  replyText: string
+  replyText: string,
+  mediaMetadata?: MediaMetadata
 ): ReconcileResponse {
   const now = new Date().toISOString();
   const nextIndex = currentState.messages.length;
   const newMessage: ClientMessage = {
     id: `msg-${nextIndex}`,
     index: nextIndex,
-    label: `Client Reply #${nextIndex}`,
+    label: `Client Reply #${nextIndex}${mediaMetadata ? " · " + mediaLabel(mediaMetadata) : ""}`,
+    mediaMetadata,
     rawText: replyText,
     timestamp: now,
   };
@@ -412,7 +449,9 @@ export function buildMockReconcileResult(
     detectContradictions(updatedMessages),
     preConflictItems
   );
-  const finalAuditItems = [...preConflictItems, ...newConflictItems];
+  const finalAuditItems = verifyAuditItems(updatedMessages, [
+    ...preConflictItems, ...newConflictItems,
+  ]).items;
 
   const resolvedSet = new Set(resolvedItemIds);
   const confirmedCategories = new Set(
