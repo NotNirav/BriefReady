@@ -19,7 +19,13 @@ import {
   type ReconciliationSummary,
   type RequirementCategory,
   type RequirementStatus,
+  type SignOffMetadata,
 } from "@/lib/core/schemas";
+import {
+  applyClientSignOffToState,
+  type ClientRecordedResponse,
+  computeBriefDigest,
+} from "@/lib/core/signoff";
 
 export const BRIEFREADY_STORAGE_KEY = "briefready_session_v1";
 export const BRIEFREADY_HISTORY_KEY = "briefready_history_v1";
@@ -388,6 +394,23 @@ export function useBriefState() {
   const [reconciliationSummary, setReconciliationSummary] =
     useState<ReconciliationSummary | null>(null);
   const [grillModeOpen, setGrillModeOpen] = useState(false);
+  const [signOffDigestValid, setSignOffDigestValid] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    if (!state?.signOff) {
+      setSignOffDigestValid(true);
+      return;
+    }
+    void computeBriefDigest(state).then((digest) => {
+      if (active && state.signOff) {
+        setSignOffDigestValid(digest === state.signOff.briefDigest);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [state]);
 
   // Restore session & saved workspace history from localStorage on client mount
   useEffect(() => {
@@ -754,10 +777,49 @@ export function useBriefState() {
     [commitWithHistory]
   );
 
+  const attachSignOffMetadata = useCallback((meta: SignOffMetadata) => {
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            signOff: meta,
+          }
+        : prev
+    );
+  }, []);
+
+  const applySignedClientReceipt = useCallback(
+    async (
+      submission: ClientRecordedResponse,
+      meta: Pick<SignOffMetadata, "token" | "reviewUrl" | "createdAt" | "expiresAt">,
+      targetBriefId?: string
+    ): Promise<{ resolvedCount: number; unblockedCount: number } | null> => {
+      const target =
+        targetBriefId && state?.id !== targetBriefId
+          ? savedBriefs.find((b) => b.id === targetBriefId) ?? state
+          : state;
+
+      if (!target) return null;
+
+      const result = await applyClientSignOffToState(target, submission, meta);
+      setPast((history) => [...history.slice(-(MAX_UNDO_STEPS - 1)), target]);
+      setFuture([]);
+      setIsSharedSnapshot(false);
+      setState(result.updatedState);
+      setHighlightedSpan(null);
+      return {
+        resolvedCount: result.resolvedCount,
+        unblockedCount: result.unblockedCount,
+      };
+    },
+    [state, savedBriefs]
+  );
+
   return {
     state,
     savedBriefs,
     isSharedSnapshot,
+    signOffDigestValid,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
     hydrated,
@@ -783,6 +845,8 @@ export function useBriefState() {
     cloneSnapshotToEditable,
     switchSavedBrief,
     deleteSavedBrief,
+    attachSignOffMetadata,
+    applySignedClientReceipt,
     updateAuditItem,
     updateBriefSection,
     toggleChecklistItem,

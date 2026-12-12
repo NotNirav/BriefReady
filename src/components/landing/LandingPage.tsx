@@ -89,7 +89,7 @@ const DECK_CARDS: DeckCard[] = [
   },
 ];
 
-type WorkspacePreviewKey = "audit" | "brief" | "grill" | "reconcile";
+type WorkspacePreviewKey = "audit" | "brief" | "grill" | "reconcile" | "handoff";
 
 interface WorkspacePreviewConfig {
   key: WorkspacePreviewKey;
@@ -280,17 +280,58 @@ const WORKSPACE_PREVIEWS: WorkspacePreviewConfig[] = [
       "Formats ready-to-send outreach for both Email and WhatsApp / Slack",
     ],
   },
+  {
+    key: "handoff",
+    label: "Sign-Off & Sync",
+    headline: "Collect client sign-off and push confirmed work straight into your stack",
+    description:
+      "Send a client-safe /review link with SHA-256 scope integrity, capture answers to open gaps, and sync confirmed tasks to Notion, Linear, or Slack.",
+    beforeLabel: "Client review portal",
+    beforeSnippet:
+      '"Approved & signed off by Head of Product. Desktop 1440px + Admin/Viewer roles confirmed for July 15 demo."',
+    afterTitle: "Verified studio handoff",
+    afterOutcomes: [
+      {
+        tone: "confirmed",
+        label: "SHA-256 Approved Scope Seal",
+        detail: "Private freelancer notes stripped; client answers verified back into the brief.",
+      },
+      {
+        tone: "clarified",
+        label: "1-Click Notion, Linear & Slack Sync",
+        detail: "Export pages, ready/blocked checklist issues, and Slack summaries cleanly.",
+      },
+      {
+        tone: "confirmed",
+        label: "Tamper-aware digest tracking",
+        detail: "Any post-approval brief edit automatically flags the seal for re-confirmation.",
+      },
+    ],
+    ctaLabel: "Try sign-off & sync",
+    ctaHref: "/dashboard?preset=saas-ui-ux-email",
+    bars: [
+      { value: "SHA-256", label: "Scope seal", heightPercent: 95, stripeClass: "stripe-green" },
+      { value: "3 apps", label: "Notion/Linear/Slack", heightPercent: 84, stripeClass: "stripe-blue" },
+      { value: "0 leaks", label: "Note redaction", heightPercent: 90, stripeClass: "stripe-pink" },
+      { value: "1-click", label: "Dry-run preview", heightPercent: 78, stripeClass: "stripe-amber" },
+    ],
+    highlights: [
+      "Client portal answers merge straight back through verbatim verification",
+      "Dry-run payload preview lets you inspect Notion, Linear, and Slack exports safely",
+      "Strict SSRF and zero-token-storage guardrails on all integration routes",
+    ],
+  },
 ];
 
 const MARQUEE_ITEMS = [
   "Exact Substring Offset Verification",
   "Zero Hallucinated Specifications",
-  "Explicit To Be Confirmed Guards",
+  "Interactive Client Sign-Off Portal",
+  "Notion, Linear & Slack Sync",
   "Deterministic Vague Scope Trap Scanner",
   "Interactive Grill Mode Triage",
   "Multi-Turn Reply Reconciliation",
-  "Browser-Only Stateless Privacy",
-  "Markdown & Print-Ready Exports",
+  "SHA-256 Scope Integrity Seals",
 ];
 
 const PRESET_CARD_THEMES: Record<

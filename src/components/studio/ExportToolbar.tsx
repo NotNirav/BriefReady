@@ -7,9 +7,11 @@ import {
   Download,
   FileJson,
   FileText,
+  Layers,
   Link2,
   MessageSquare,
   Printer,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -43,9 +45,15 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
 
 interface ExportToolbarProps {
   state: BriefState;
+  onOpenSignOffModal?: () => void;
+  onOpenIntegrationsModal?: () => void;
 }
 
-export function ExportToolbar({ state }: ExportToolbarProps) {
+export function ExportToolbar({
+  state,
+  onOpenSignOffModal,
+  onOpenIntegrationsModal,
+}: ExportToolbarProps) {
   const [copiedKey, setCopiedKey] = useState<
     "questions" | "markdown" | "snapshot" | null
   >(null);
@@ -149,14 +157,44 @@ export function ExportToolbar({ state }: ExportToolbarProps) {
             role="menu"
             className="absolute right-0 mt-2 w-60 rounded-[18px] border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-md)] z-30"
           >
+            {onOpenSignOffModal && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSignOffModal();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Interactive sign-off link</span>
+              </button>
+            )}
+
+            {onOpenIntegrationsModal && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenIntegrationsModal();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
+              >
+                <Layers className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+                <span>Sync to Notion / Linear / Slack</span>
+              </button>
+            )}
+
             <button
               type="button"
               role="menuitem"
               onClick={() => void handleCopyShareLink()}
-              className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
+              className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--bg-canvas)]"
             >
-              <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Copy client review link</span>
+              <Link2 className="h-4 w-4 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
+              <span>Copy read-only snapshot</span>
             </button>
 
             <button

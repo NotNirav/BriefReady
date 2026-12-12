@@ -10,12 +10,15 @@ import {
   Flame,
   FolderOpen,
   HelpCircle,
+  Layers,
   Link2,
   ListChecks,
   Loader2,
   Plus,
   Redo2,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   Undo2,
   Upload,
   X,
@@ -30,17 +33,23 @@ import { DeliverablesChecklist } from "@/components/studio/DeliverablesChecklist
 import { DraftBriefEditor } from "@/components/studio/DraftBriefEditor";
 import { ExportToolbar } from "@/components/studio/ExportToolbar";
 import { GrillModeModal } from "@/components/studio/GrillModeModal";
+import { IntegrationsModal } from "@/components/studio/IntegrationsModal";
 import { JudgeSpotlightRow } from "@/components/studio/JudgeSpotlightRow";
 import {
   type AuditStageFilter,
   ReadinessMeter,
 } from "@/components/studio/ReadinessMeter";
 import { ReplyReconcileBar } from "@/components/studio/ReplyReconcileBar";
+import { SignOffModal } from "@/components/studio/SignOffModal";
 import { SourcePanel } from "@/components/studio/SourcePanel";
 import { CATEGORY_LABELS, DOMAIN_LABELS } from "@/components/ui/StatusBadges";
 import { WorkspaceHistoryDrawer } from "@/components/studio/WorkspaceHistoryDrawer";
 import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
+import {
+  decodeSignOffReceiptHash,
+  SIGNOFF_RECEIPT_HASH_PREFIX,
+} from "@/lib/core/signoff";
 import { consumePendingAudit } from "@/lib/utils/pendingAudit";
 import {
   getSamplePresetById,
@@ -82,6 +91,7 @@ function DashboardStudioInner() {
     state,
     savedBriefs,
     isSharedSnapshot,
+    signOffDigestValid,
     canUndo,
     canRedo,
     hydrated,
@@ -106,6 +116,8 @@ function DashboardStudioInner() {
     cloneSnapshotToEditable,
     switchSavedBrief,
     deleteSavedBrief,
+    attachSignOffMetadata,
+    applySignedClientReceipt,
     updateAuditItem,
     updateBriefSection,
     toggleChecklistItem,
@@ -123,6 +135,8 @@ function DashboardStudioInner() {
   const [auditFilter, setAuditFilter] = useState<AuditStageFilter>("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [signOffModalOpen, setSignOffModalOpen] = useState(false);
+  const [integrationsModalOpen, setIntegrationsModalOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const autoTriggerRef = useRef<string | null>(null);
   const snapshotLoadedRef = useRef(false);
@@ -135,11 +149,44 @@ function DashboardStudioInner() {
     }, 2800);
   };
 
-  // Decode zero-server #snapshot= URL fragment if opened from a shared client link
+  // Decode #snapshot= or #signoff-receipt= URL fragment if opened from a link
   useEffect(() => {
     if (!hydrated || snapshotLoadedRef.current) return;
     if (typeof window === "undefined") return;
     const hash = window.location.hash;
+
+    if (hash.startsWith(SIGNOFF_RECEIPT_HASH_PREFIX)) {
+      snapshotLoadedRef.current = true;
+      const decodedReceipt = decodeSignOffReceiptHash(hash);
+      if (decodedReceipt.ok) {
+        const r = decodedReceipt.receipt;
+        void applySignedClientReceipt(
+          r.response,
+          {
+            token: r.token,
+            reviewUrl: `/review/${r.token}`,
+            createdAt: r.createdAt,
+            expiresAt: r.expiresAt,
+          },
+          r.briefId
+        ).then((res) => {
+          window.history.replaceState(null, "", window.location.pathname);
+          if (res) {
+            showToast(
+              `Synced signed client receipt from ${r.response.clientName} (${res.resolvedCount} resolved)`
+            );
+          } else {
+            setImportError(
+              "Could not find the matching brief in this browser. Open that brief first, then sync the receipt in Sign-Off."
+            );
+          }
+        });
+      } else {
+        setImportError(decodedReceipt.error);
+      }
+      return;
+    }
+
     if (!hash.startsWith(SNAPSHOT_HASH_PREFIX)) return;
     snapshotLoadedRef.current = true;
     const decoded = decodeSnapshotHash(hash);
@@ -149,7 +196,7 @@ function DashboardStudioInner() {
     } else {
       setImportError(decoded.error);
     }
-  }, [hydrated, loadImportedState]);
+  }, [hydrated, loadImportedState, applySignedClientReceipt]);
 
   // Global Ctrl+Z / Ctrl+Shift+Z Undo/Redo (never intercepts typing inside inputs)
   useEffect(() => {
@@ -816,7 +863,49 @@ function DashboardStudioInner() {
                       </span>
                     </button>
                   )}
-                  <ExportToolbar state={state} />
+                  <button
+                    type="button"
+                    onClick={() => setSignOffModalOpen(true)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-semibold shadow-[var(--shadow-xs)] transition-colors ${
+                      state.signOff?.status === "approved" && signOffDigestValid
+                        ? "border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed-text)]"
+                        : state.signOff && !signOffDigestValid
+                          ? "border-[var(--status-unclear-border)] bg-[var(--status-unclear-bg)] text-[var(--status-unclear-text)]"
+                          : "border-[var(--border-subtle)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
+                    }`}
+                  >
+                    {state.signOff && !signOffDigestValid ? (
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {state.signOff?.status === "approved" && signOffDigestValid
+                        ? `Approved (${state.signOff.clientName ?? "Client"})`
+                        : state.signOff && !signOffDigestValid
+                          ? "Edited since sign-off"
+                          : state.signOff?.status === "pending"
+                            ? "Pending sign-off"
+                            : "Send for sign-off"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIntegrationsModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[13px] font-semibold text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--accent-primary)]"
+                  >
+                    <Layers className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                    <span>Sync</span>
+                  </button>
+
+                  <ExportToolbar
+                    state={state}
+                    onOpenSignOffModal={() => setSignOffModalOpen(true)}
+                    onOpenIntegrationsModal={() =>
+                      setIntegrationsModalOpen(true)
+                    }
+                  />
                 </div>
               </div>
 
@@ -1077,6 +1166,26 @@ function DashboardStudioInner() {
               onClarify={resolveViaGrillMode}
               onQueueForClient={queueViaGrillMode}
               onDismiss={(itemId) => dismissAuditItem(itemId, true)}
+            />
+
+            {/* Client Sign-Off Portal Modal */}
+            <SignOffModal
+              open={signOffModalOpen}
+              state={state}
+              digestValid={signOffDigestValid}
+              onClose={() => setSignOffModalOpen(false)}
+              onCreatedLink={(meta) => {
+                attachSignOffMetadata(meta);
+                showToast("Client sign-off portal link created");
+              }}
+              onApplyReceipt={applySignedClientReceipt}
+            />
+
+            {/* Workspace Integrations Modal (Notion, Linear, Slack) */}
+            <IntegrationsModal
+              open={integrationsModalOpen}
+              state={state}
+              onClose={() => setIntegrationsModalOpen(false)}
             />
           </>
         )}

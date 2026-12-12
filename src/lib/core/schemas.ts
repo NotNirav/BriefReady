@@ -120,8 +120,33 @@ export const BriefStateSchema = z.object({
   briefSummary: BriefSummarySchema,
   checklist: z.array(ChecklistItemSchema),
   readinessScore: ReadinessScoreSchema,
+  signOff: z
+    .object({
+      token: z.string().min(1),
+      reviewUrl: z.string().min(1),
+      status: z.enum(["pending", "changes_requested", "approved"]),
+      briefDigest: z.string().min(1),
+      createdAt: z.string().min(1),
+      expiresAt: z.string().min(1),
+      clientName: z.string().nullable().default(null),
+      clientEmail: z.string().nullable().default(null),
+      respondedAt: z.string().nullable().default(null),
+      clientNote: z.string().nullable().default(null),
+    })
+    .nullable()
+    .optional(),
 });
 export type BriefState = z.infer<typeof BriefStateSchema>;
+
+export const SignOffStatusSchema = z.enum([
+  "pending",
+  "changes_requested",
+  "approved",
+]);
+export type SignOffStatus = z.infer<typeof SignOffStatusSchema>;
+
+export const SignOffMetadataSchema = BriefStateSchema.shape.signOff.unwrap().unwrap();
+export type SignOffMetadata = z.infer<typeof SignOffMetadataSchema>;
 
 export const AuditRequestSchema = z.object({
   rawText: z

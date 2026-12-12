@@ -1,13 +1,21 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import nextConfig, { SECURITY_HEADERS } from "../../next.config";
 import { POST as auditPost } from "@/app/api/audit/route";
+import { POST as integrationExportPost } from "@/app/api/integrations/export/route";
 import { POST as reconcilePost } from "@/app/api/reconcile/route";
+import { POST as signOffPost } from "@/app/api/signoff/route";
+import { GET as getSignOffByToken } from "@/app/api/signoff/[token]/route";
+import { buildMockAuditState } from "@/lib/ai/mockResponses";
 import {
   MAX_AUDIT_BODY_BYTES,
+  MAX_INTEGRATION_BODY_BYTES,
   MAX_RECONCILE_BODY_BYTES,
+  MAX_SIGNOFF_BODY_BYTES,
 } from "@/lib/core/apiContracts";
+import { validateSlackWebhookUrl } from "@/lib/integrations/slack";
+import { SAMPLE_PRESETS } from "@/lib/data/samplePresets";
 
 function collectSourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -36,6 +44,7 @@ describe("Security, Static Audit & Documentation Sync", () => {
     } else {
       process.env.USE_MOCK_AI = prevUseMock;
     }
+    vi.restoreAllMocks();
   });
 
   it("configures strict HTTP security headers in next.config.ts", async () => {
@@ -53,30 +62,111 @@ describe("Security, Static Audit & Documentation Sync", () => {
     expect(keys).toContain("Content-Security-Policy");
   });
 
-  it("rejects oversized payloads with HTTP 413 and sets security headers on API routes", async () => {
-    const auditTooBig = await auditPost(
-      new Request("http://localhost/api/audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "x".repeat(MAX_AUDIT_BODY_BYTES + 10),
-      })
-    );
-    expect(auditTooBig.status).toBe(413);
-    expect(auditTooBig.headers.get("Cache-Control")).toBe("no-store");
-    expect(auditTooBig.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  it("rejects oversized payloads with HTTP 413 and sets security headers on all API routes", async () => {
+    const checks = [
+      {
+        handler: auditPost,
+        url: "http://localhost/api/audit",
+        limit: MAX_AUDIT_BODY_BYTES,
+      },
+      {
+        handler: reconcilePost,
+        url: "http://localhost/api/reconcile",
+        limit: MAX_RECONCILE_BODY_BYTES,
+      },
+      {
+        handler: signOffPost,
+        url: "http://localhost/api/signoff",
+        limit: MAX_SIGNOFF_BODY_BYTES,
+      },
+      {
+        handler: integrationExportPost,
+        url: "http://localhost/api/integrations/export",
+        limit: MAX_INTEGRATION_BODY_BYTES,
+      },
+    ];
 
-    const reconcileTooBig = await reconcilePost(
-      new Request("http://localhost/api/reconcile", {
+    for (const c of checks) {
+      const res = await c.handler(
+        new Request(c.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "x".repeat(c.limit + 10),
+        })
+      );
+      expect(res.status).toBe(413);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    }
+  });
+
+  it("blocks SSRF Slack webhook URLs and invalid sign-off tokens cleanly", async () => {
+    expect(validateSlackWebhookUrl("http://169.254.169.254/latest/meta-data")).toBe(false);
+    expect(validateSlackWebhookUrl("https://evil.example.com/services/T1/B1/X1")).toBe(false);
+    expect(validateSlackWebhookUrl("http://hooks.slack.com/services/T1/B1/X1")).toBe(false);
+    expect(validateSlackWebhookUrl("https://hooks.slack.com/services/")).toBe(false);
+
+    const state = buildMockAuditState(
+      SAMPLE_PRESETS[0].rawText,
+      SAMPLE_PRESETS[0].domain
+    );
+    const ssrfRes = await integrationExportPost(
+      new Request("http://localhost/api/integrations/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: "y".repeat(MAX_RECONCILE_BODY_BYTES + 10),
+        body: JSON.stringify({
+          provider: "slack",
+          state,
+          dryRun: false,
+          config: { webhookUrl: "http://127.0.0.1:8080/services/steal" },
+        }),
       })
     );
-    expect(reconcileTooBig.status).toBe(413);
-    expect(reconcileTooBig.headers.get("Cache-Control")).toBe("no-store");
-    expect(reconcileTooBig.headers.get("X-Content-Type-Options")).toBe(
-      "nosniff"
+    expect(ssrfRes.status).toBe(400);
+
+    const badTokenRes = await getSignOffByToken(
+      new Request("http://localhost/api/signoff/bad"),
+      { params: Promise.resolve({ token: "bad" }) }
     );
+    expect(badTokenRes.status).toBe(400);
+
+    const missingTokenRes = await getSignOffByToken(
+      new Request("http://localhost/api/signoff/nonexistent_token_123456"),
+      { params: Promise.resolve({ token: "nonexistent_token_123456" }) }
+    );
+    expect(missingTokenRes.status).toBe(404);
+  });
+
+  it("never logs integration tokens to console", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const secretCanary = "secret_CANARY_TOKEN_987654";
+    const state = buildMockAuditState(
+      SAMPLE_PRESETS[0].rawText,
+      SAMPLE_PRESETS[0].domain
+    );
+
+    await integrationExportPost(
+      new Request("http://localhost/api/integrations/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "notion",
+          state,
+          dryRun: true,
+          config: { apiKey: secretCanary, parentPageId: "page-123" },
+        }),
+      })
+    );
+
+    const logged = [
+      ...logSpy.mock.calls.flat(),
+      ...warnSpy.mock.calls.flat(),
+      ...errorSpy.mock.calls.flat(),
+    ].map(String);
+    expect(logged.some((s) => s.includes(secretCanary))).toBe(false);
   });
 
   it("has zero dangerouslySetInnerHTML, eval, or console.* calls in src/", () => {
