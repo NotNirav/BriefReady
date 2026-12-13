@@ -894,7 +894,11 @@ export function useBriefState() {
   );
 
   const runAudit = useCallback(
-    async (rawText: string, domain: ProjectDomain): Promise<boolean> => {
+    async (
+      rawText: string,
+      domain: ProjectDomain,
+      meta?: { projectTitle?: string; clientName?: string }
+    ): Promise<boolean> => {
       setIsLoading(true);
       setError(null);
       setReconciliationSummary(null);
@@ -920,10 +924,19 @@ export function useBriefState() {
           return false;
         }
 
+        let nextState = validated.data;
+        if (meta?.projectTitle?.trim() || meta?.clientName?.trim()) {
+          nextState = applyBriefRename(
+            nextState,
+            meta.projectTitle?.trim() || nextState.briefSummary.projectTitle,
+            meta.clientName?.trim()
+          );
+        }
+
         setIsSharedSnapshot(false);
         setPast([]);
         setFuture([]);
-        setState(validated.data);
+        setState(nextState);
         setActiveTab("audit");
         return true;
       } catch {

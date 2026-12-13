@@ -173,6 +173,36 @@ body {
   }
 }
 
+@keyframes hero-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes word-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-hero-reveal {
+  animation: hero-reveal 560ms var(--ease-out-expo) both;
+}
+
+.animate-word-pop {
+  animation: word-pop 340ms var(--ease-out-expo) both;
+}
+
 .animate-marquee {
   display: flex;
   width: max-content;

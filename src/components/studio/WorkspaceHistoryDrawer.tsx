@@ -5,6 +5,7 @@ import {
   Clock,
   FolderOpen,
   Pencil,
+  Plus,
   Search,
   Trash2,
   Upload,
@@ -20,6 +21,7 @@ interface WorkspaceHistoryDrawerProps {
   briefs: BriefState[];
   activeBriefId: string | null;
   onClose: () => void;
+  onCreateNewBrief: () => void;
   onSelectBrief: (id: string) => void;
   onRenameBrief: (id: string, projectTitle: string, clientName?: string) => void;
   onDeleteBrief: (id: string) => void;
@@ -31,6 +33,7 @@ export function WorkspaceHistoryDrawer({
   briefs,
   activeBriefId,
   onClose,
+  onCreateNewBrief,
   onSelectBrief,
   onRenameBrief,
   onDeleteBrief,
@@ -119,14 +122,25 @@ export function WorkspaceHistoryDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-white px-3.5 py-2.5 text-[12.5px] text-[var(--ink-muted)]">
-            <span>Saved locally (up to 30 briefs).</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[var(--border-subtle)] bg-white p-3">
+            <button
+              type="button"
+              onClick={() => {
+                onCreateNewBrief();
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-3.5 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New brief</span>
+            </button>
+
             <button
               type="button"
               onClick={onTriggerImport}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-semibold text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12.5px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
             >
-              <Upload className="h-3 w-3" aria-hidden="true" />
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Import .json</span>
             </button>
           </div>
@@ -261,7 +275,13 @@ export function WorkspaceHistoryDrawer({
                           </p>
                         )}
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ink-muted)] tabular-nums">
+                        {brief.messages[0]?.rawText && (
+                          <p className="mt-1.5 line-clamp-1 text-[12.5px] text-[var(--ink-muted)]">
+                            &ldquo;{brief.messages[0].rawText}&rdquo;
+                          </p>
+                        )}
+
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ink-muted)] tabular-nums">
                           <span>{DOMAIN_LABELS[brief.domain]}</span>
                           <span>·</span>
                           <span className="font-semibold text-[var(--ink-primary)]">

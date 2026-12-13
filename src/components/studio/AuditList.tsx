@@ -174,8 +174,8 @@ export function AuditList({
             Fact-verified requirement audit
           </h2>
           <p className="mt-0.5 text-[14px] text-[var(--ink-muted)]">
-            Hover or click any quoted item to highlight its verbatim span in the
-            locked source thread.
+            Click Locate or any quote below to spotlight its verbatim span in
+            the locked source thread.
           </p>
         </div>
 
@@ -234,11 +234,6 @@ export function AuditList({
             return (
               <article
                 key={item.id}
-                onMouseEnter={() => {
-                  if (hasVerifiedQuote && item.quoteSpan) {
-                    onHighlightQuote(item.quoteSpan, item.id, item.status);
-                  }
-                }}
                 className={`py-5 first:pt-2 last:pb-2 pl-4 border-l-[3px] transition-[background-color] duration-150 rounded-r-[14px] ${accentBorder} ${
                   isHighlighted ? "bg-[var(--accent-soft)]/55 pr-3" : ""
                 } ${item.dismissed ? "opacity-65" : ""}`}

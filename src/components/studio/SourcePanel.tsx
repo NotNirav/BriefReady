@@ -119,14 +119,27 @@ export function SourcePanel({
   replyReconcileSlot,
 }: SourcePanelProps) {
   const markRef = useRef<HTMLElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (highlightedSpan && markRef.current) {
-      markRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }
+    const mark = markRef.current;
+    const container = scrollContainerRef.current;
+    if (!highlightedSpan || !mark || !container) return;
+
+    // Scroll ONLY inside the source pane container — never hijack window scroll
+    const containerRect = container.getBoundingClientRect();
+    const markRect = mark.getBoundingClientRect();
+    const relativeTop =
+      markRect.top - containerRect.top + container.scrollTop;
+    const targetScrollTop = Math.max(
+      0,
+      relativeTop - container.clientHeight / 2 + markRect.height / 2
+    );
+
+    container.scrollTo({
+      top: targetScrollTop,
+      behavior: "smooth",
+    });
   }, [highlightedSpan]);
 
   return (
@@ -184,7 +197,10 @@ export function SourcePanel({
         )}
       </div>
 
-      <div className="flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto px-5">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto px-5"
+      >
         {messages.map((msg) => {
           const split = splitTextAtSpan(msg.rawText, highlightedSpan, msg.index);
           const isUnclearHighlight = highlightedSpan?.status === "unclear";

@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { BrandMark } from "@/components/landing/BrandMark";
+import { HeroInteractiveFigure } from "@/components/landing/HeroInteractiveFigure";
 import { BRIEFREADY_STORAGE_KEY } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
 import { savePendingAudit } from "@/lib/utils/pendingAudit";
@@ -146,9 +147,9 @@ const WORKSPACE_PREVIEWS: WorkspacePreviewConfig[] = [
     ctaLabel: "Inspect live Fact Audit",
     ctaHref: "/dashboard?preset=whatsapp-web-dev",
     bars: [
-      { value: "100%", label: "Exact offsets", heightPercent: 92, stripeClass: "stripe-blue" },
+      { value: "100%", label: "Exact offsets", heightPercent: 94, stripeClass: "stripe-blue" },
       { value: "15+", label: "Trap rules", heightPercent: 78, stripeClass: "stripe-amber" },
-      { value: "0", label: "Guessed specs", heightPercent: 64, stripeClass: "stripe-green" },
+      { value: "100%", label: "Zero guesses", heightPercent: 92, stripeClass: "stripe-green" },
       { value: "3 tiers", label: "Risk ranking", heightPercent: 84, stripeClass: "stripe-pink" },
     ],
     highlights: [
@@ -443,6 +444,18 @@ export function LandingPage() {
   const [rawInput, setRawInput] = useState("");
   const [selectedDomain, setSelectedDomain] =
     useState<ProjectDomain>("web_dev");
+  const [heroParallax, setHeroParallax] = useState({ x: 0, y: 0 });
+  const [cycleTrapIdx, setCycleTrapIdx] = useState(0);
+  const HERO_TRAPS = ["modern", "ASAP", "simple", "etc."];
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches) return;
+    const timer = window.setInterval(() => {
+      setCycleTrapIdx((prev) => (prev + 1) % 4);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -552,26 +565,35 @@ export function LandingPage() {
       </header>
 
       <main>
-        {/* Hero Stage: Bleeds seamlessly to y = 0 behind borderless header */}
-        <section className="relative overflow-hidden bg-white pt-24 pb-10 sm:pt-28 sm:pb-14">
+        {/* Hero Stage: Fits cleanly within both 1280x800 and 1440x900 viewports */}
+        <section
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            setHeroParallax({ x: nx * 18, y: ny * 14 });
+          }}
+          onPointerLeave={() => setHeroParallax({ x: 0, y: 0 })}
+          className="relative flex min-h-[min(100dvh,860px)] flex-col justify-center overflow-hidden bg-white pt-20 pb-8 sm:pt-24 sm:pb-10"
+        >
           {/* Concentric Orbital Dotted Rings */}
           <svg
             aria-hidden="true"
             viewBox="0 0 1200 760"
             fill="none"
-            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-[760px] w-[1200px] opacity-85"
+            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-[760px] w-[1200px] opacity-90"
           >
             <circle
               cx="600"
-              cy="410"
+              cy="390"
               r="210"
-              stroke="#e5e8ef"
+              stroke="#e1e5ef"
               strokeWidth="1.25"
               strokeDasharray="3 7"
             />
             <circle
               cx="600"
-              cy="410"
+              cy="390"
               r="340"
               stroke="#e5e8ef"
               strokeWidth="1.25"
@@ -579,7 +601,7 @@ export function LandingPage() {
             />
             <circle
               cx="600"
-              cy="410"
+              cy="390"
               r="470"
               stroke="#eaedf3"
               strokeWidth="1.25"
@@ -587,7 +609,7 @@ export function LandingPage() {
             />
             <ellipse
               cx="600"
-              cy="410"
+              cy="390"
               rx="540"
               ry="240"
               stroke="#eff1f5"
@@ -596,60 +618,85 @@ export function LandingPage() {
             />
           </svg>
 
-          {/* Orbiting Generated 3D Objects (Desktop) */}
-          <Image
-            src="/visuals/float-loupe.jpg"
-            alt=""
-            width={80}
-            height={80}
+          {/* Parallax 3D Orbiting Objects (Properly scaled for desktop viewports) */}
+          <div
             aria-hidden="true"
-            className="pointer-events-none hidden lg:block absolute left-[8%] xl:left-[12%] top-[54%] h-20 w-20 object-contain brightness-[1.04] contrast-[1.06] mix-blend-multiply -rotate-6 select-none"
-          />
-          <Image
-            src="/visuals/float-seal.jpg"
-            alt=""
-            width={80}
-            height={80}
-            aria-hidden="true"
-            className="pointer-events-none hidden lg:block absolute right-[8%] xl:right-[13%] top-[19%] h-20 w-20 object-contain brightness-[1.04] contrast-[1.06] mix-blend-multiply rotate-6 select-none"
-          />
+            className="pointer-events-none hidden lg:flex absolute left-[5%] xl:left-[10%] top-[48%] h-24 w-24 xl:h-28 xl:w-28 items-center justify-center rounded-[26px] border border-[#e7e9ef]/80 bg-white/85 p-3 shadow-[0_16px_32px_-14px_rgba(20,21,26,0.16)] backdrop-blur-xs"
+            style={{
+              transform: `translate3d(${heroParallax.x * -1.1}px, ${heroParallax.y * -1.1}px, 0) rotate(-7deg)`,
+              transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <Image
+              src="/visuals/float-loupe.jpg"
+              alt=""
+              width={96}
+              height={96}
+              className="h-full w-full object-contain brightness-[1.04] contrast-[1.06] mix-blend-multiply select-none"
+            />
+          </div>
 
-          <div className="relative mx-auto max-w-[1280px] px-5 sm:px-8">
-            <p className="mx-auto max-w-md text-center text-[15px] leading-snug font-medium text-[var(--ink-secondary)]">
-              Extract verbatim client facts, catch vague scope traps, and build
-              an editable brief before you quote.
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden lg:flex absolute right-[5%] xl:right-[10%] top-[20%] h-24 w-24 xl:h-28 xl:w-28 items-center justify-center rounded-[26px] border border-[#e7e9ef]/80 bg-white/85 p-3 shadow-[0_16px_32px_-14px_rgba(22,163,74,0.22)] backdrop-blur-xs"
+            style={{
+              transform: `translate3d(${heroParallax.x * 1.15}px, ${heroParallax.y * 0.95}px, 0) rotate(7deg)`,
+              transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <Image
+              src="/visuals/float-seal.jpg"
+              alt=""
+              width={96}
+              height={96}
+              className="h-full w-full object-contain brightness-[1.04] contrast-[1.06] mix-blend-multiply select-none"
+            />
+          </div>
+
+          <div className="relative mx-auto w-full max-w-[1280px] px-5 sm:px-8">
+            <p className="animate-hero-reveal mx-auto max-w-lg text-center text-[15px] leading-snug font-medium text-[var(--ink-secondary)]">
+              Catch vague traps like{" "}
+              <span
+                key={HERO_TRAPS[cycleTrapIdx]}
+                className="animate-word-pop inline-block rounded-md bg-[#fef08a] px-1.5 py-0.5 font-semibold text-[#14151a]"
+              >
+                &ldquo;{HERO_TRAPS[cycleTrapIdx]}&rdquo;
+              </span>{" "}
+              and turn raw client chats into a fact-verified brief before you
+              quote.
             </p>
 
-            {/* Monumental Display Headline + Custom 3D Companion Avatar + Tilted Obsidian Pill */}
-            <div className="mt-5 flex flex-col items-center text-center">
-              <h1 className="font-display text-[clamp(3rem,8vw,6.25rem)] font-bold leading-[0.94] tracking-[-0.045em] text-[var(--ink-primary)]">
-                <span className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-2 sm:gap-x-5">
+            {/* Monumental Display Headline + Interactive 3D Companion Medallion + Tilted Obsidian Pill */}
+            <div className="mt-5 sm:mt-6 flex flex-col items-center text-center">
+              <h1 className="font-display text-[clamp(2.75rem,6.8vw,5.5rem)] font-bold leading-[0.95] tracking-[-0.045em] text-[var(--ink-primary)]">
+                <span
+                  className="animate-hero-reveal inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-3 sm:gap-x-5"
+                  style={{ animationDelay: "70ms" }}
+                >
                   <span>TURN</span>
-                  {/* Custom Generated 3D Companion Avatar */}
-                  <span className="relative inline-flex h-[1.32em] w-[1.32em] items-center justify-center align-middle -my-3">
-                    <Image
-                      src="/visuals/hero-avatar.jpg"
-                      alt="BriefReady scope auditor companion"
-                      width={120}
-                      height={120}
-                      priority
-                      className="h-full w-full rounded-full object-contain brightness-[1.03] contrast-[1.03] mix-blend-multiply select-none"
-                    />
-                  </span>
+                  <HeroInteractiveFigure />
                   <a
                     href="#demo"
-                    className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-obsidian)] px-6 py-3 sm:px-7 sm:py-3.5 font-sans text-[15px] sm:text-[16px] font-semibold tracking-normal text-white shadow-[var(--shadow-cta)] -rotate-[6deg] transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:rotate-0 hover:bg-[#23252f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)]"
+                    className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-obsidian)] px-6 py-3 sm:px-7 sm:py-3.5 font-sans text-[15px] sm:text-[16px] font-semibold tracking-normal text-white shadow-[var(--shadow-cta)] -rotate-[5deg] transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:rotate-0 hover:scale-[1.03] hover:bg-[#23252f] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)]"
                   >
                     <span>Try a demo</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </a>
                 </span>
-                <span className="mt-2 block">CHATS TO BRIEFS!</span>
+                <span
+                  className="animate-hero-reveal mt-2.5 block"
+                  style={{ animationDelay: "150ms" }}
+                >
+                  CHATS TO BRIEFS!
+                </span>
               </h1>
             </div>
 
             {/* Interactive Fanned Chromatic Demo Deck */}
-            <div className="relative mx-auto mt-10 sm:mt-11 flex max-w-[780px] items-center justify-center">
+            <div
+              className="animate-hero-reveal relative mx-auto mt-8 sm:mt-9 flex max-w-[760px] items-center justify-center"
+              style={{ animationDelay: "220ms" }}
+            >
               <button
                 type="button"
                 onClick={() => setDeckIndex(prevDeckIndex)}
@@ -659,15 +706,15 @@ export function LandingPage() {
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <div className="relative mx-3 sm:mx-8 flex min-h-[296px] sm:h-[304px] w-full max-w-[540px] items-end justify-center">
+              <div className="relative mx-3 sm:mx-6 flex min-h-[268px] sm:h-[272px] w-full max-w-[520px] items-end justify-center">
                 {/* Left Fanned Card */}
                 <button
                   type="button"
                   onClick={() => setDeckIndex(prevDeckIndex)}
                   aria-label={`Select ${leftCard.title}`}
-                  className={`hidden sm:flex absolute left-3 bottom-0 h-[232px] w-[196px] -rotate-[13deg] flex-col justify-end rounded-[24px] p-5 text-left shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 ${leftCard.bgClass}`}
+                  className={`hidden sm:flex absolute left-4 bottom-0 h-[214px] w-[184px] -rotate-[11deg] flex-col justify-start rounded-[24px] p-4 text-left shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 hover:-rotate-[8deg] ${leftCard.bgClass}`}
                 >
-                  <span className="font-display text-[22px] font-bold tracking-[-0.03em] [writing-mode:vertical-rl] rotate-180 self-start">
+                  <span className="font-display text-[17px] font-bold tracking-[-0.02em]">
                     {leftCard.shortTitle}
                   </span>
                 </button>
@@ -677,24 +724,25 @@ export function LandingPage() {
                   type="button"
                   onClick={() => setDeckIndex(nextDeckIndex)}
                   aria-label={`Select ${rightCard.title}`}
-                  className={`hidden sm:flex absolute right-3 bottom-0 h-[232px] w-[196px] rotate-[13deg] flex-col justify-end items-end rounded-[24px] p-5 text-right shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 ${rightCard.bgClass}`}
+                  className={`hidden sm:flex absolute right-4 bottom-0 h-[214px] w-[184px] rotate-[11deg] flex-col justify-start items-end rounded-[24px] p-4 text-right shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 hover:rotate-[8deg] ${rightCard.bgClass}`}
                 >
-                  <span className="font-display text-[22px] font-bold tracking-[-0.03em] [writing-mode:vertical-rl]">
+                  <span className="font-display text-[17px] font-bold tracking-[-0.02em]">
                     {rightCard.shortTitle}
                   </span>
                 </button>
 
                 {/* Center Active Chromatic Card */}
                 <div
-                  className={`relative z-10 flex min-h-[288px] sm:h-[294px] w-full max-w-[306px] flex-col items-center justify-between gap-4 rounded-[26px] p-6 text-center shadow-[var(--shadow-md)] transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${currentCard.bgClass}`}
+                  key={currentCard.id}
+                  className={`animate-word-pop relative z-10 flex min-h-[260px] sm:h-[266px] w-full max-w-[306px] flex-col items-center justify-between gap-3.5 rounded-[26px] p-6 text-center shadow-[var(--shadow-md)] transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 ${currentCard.bgClass}`}
                 >
                   <DeckGlyph glyph={currentCard.glyph} />
 
-                  <div className="space-y-1.5">
-                    <h2 className="font-display text-[26px] font-bold tracking-[-0.03em] leading-tight">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-[24px] font-bold tracking-[-0.03em] leading-tight">
                       {currentCard.title}
                     </h2>
-                    <p className="text-[14px] leading-snug opacity-90">
+                    <p className="text-[13.5px] leading-snug opacity-90">
                       {currentCard.summary}
                     </p>
                   </div>
@@ -702,7 +750,7 @@ export function LandingPage() {
                   <button
                     type="button"
                     onClick={handleDeckPrimaryAction}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#14151a] px-5 py-2.5 text-[14px] font-semibold text-white transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-90 active:scale-[0.98]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#14151a] px-5 py-2 text-[14px] font-semibold text-white transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-90 active:scale-[0.98]"
                   >
                     <span>{currentCard.ctaLabel}</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -763,20 +811,20 @@ export function LandingPage() {
                   >
                     <div className="space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: theme.dot }}
                             aria-hidden="true"
                           />
                           <span
-                            className={`text-[14px] font-semibold ${theme.accentText}`}
+                            className={`truncate text-[13.5px] font-semibold ${theme.accentText}`}
                           >
                             {preset.channel} · {preset.clientPersona}
                           </span>
                         </div>
                         <span
-                          className={`text-[13px] font-semibold tabular-nums ${theme.accentText}`}
+                          className={`shrink-0 whitespace-nowrap text-[13px] font-semibold tabular-nums ${theme.accentText}`}
                         >
                           {trapCount} traps
                         </span>
@@ -937,7 +985,7 @@ export function LandingPage() {
                   Inspect how raw chats transform inside the studio.
                 </h2>
                 <p className="text-[15px] leading-relaxed text-[var(--ink-muted)]">
-                  Switch across the four verification stages to see what
+                  Switch across the five verification stages to see what
                   BriefReady catches and proves automatically.
                 </p>
               </div>
