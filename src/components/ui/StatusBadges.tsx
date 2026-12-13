@@ -3,6 +3,7 @@
 import {
   AlertCircle,
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   HelpCircle,
   MessageSquareQuote,
@@ -77,6 +78,14 @@ export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-clarified-border)] bg-[var(--status-clarified-bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--status-clarified-text)]">
         <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>Freelancer-clarified</span>
+      </span>
+    );
+  }
+  if (provenance === "freelancer_estimated") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-estimated-border)] bg-[var(--status-estimated-bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--status-estimated-text)]">
+        <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Freelancer-estimated</span>
       </span>
     );
   }

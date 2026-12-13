@@ -1,8 +1,14 @@
 import { TO_BE_CONFIRMED } from "../core/apiContracts";
+import {
+  DEFAULT_ESTIMATE_CONFIG,
+  formatCurrencyRange,
+  formatHourRange,
+} from "../core/estimator";
 import { getDomainTemplate } from "../data/domainTemplates";
 import type {
   AuditItem,
   BriefState,
+  ChangeOrderDraft,
   Provenance,
   RequirementCategory,
   RiskLevel,
@@ -35,6 +41,8 @@ export function formatProvenanceLabel(provenance: Provenance): string {
       return "Client-Quoted";
     case "freelancer_clarified":
       return "Freelancer-Clarified";
+    case "freelancer_estimated":
+      return "Freelancer-Estimated";
     case "to_be_confirmed":
       return TO_BE_CONFIRMED;
   }
@@ -241,5 +249,132 @@ export function formatPlainTextBrief(state: BriefState): string {
             `${i + 1}. [${q.riskLevel.toUpperCase()}] ${q.clarifyingQuestion!.trim()}`
         )
       : ["None — all items confirmed."]),
+  ].join("\n");
+}
+
+function resolveChangeOrderCurrency(
+  state: BriefState
+) {
+  return (
+    state.estimateConfig?.currency ??
+    state.baselineSnapshot?.estimateConfig.currency ??
+    DEFAULT_ESTIMATE_CONFIG.currency
+  );
+}
+
+/**
+ * Formats a client-ready Change Order email addendum citing exact verbatim
+ * quotes from the follow-up message alongside transparent freelancer-estimated
+ * effort and cost deltas.
+ */
+export function formatChangeOrderEmail(
+  state: BriefState,
+  changeOrder: ChangeOrderDraft
+): string {
+  const currency = resolveChangeOrderCurrency(state);
+  const deltaHoursLabel =
+    changeOrder.totalDeltaMaxHours > 0
+      ? `+${formatHourRange(changeOrder.totalDeltaMinHours, changeOrder.totalDeltaMaxHours)}`
+      : "No added build hours";
+  const deltaCostLabel =
+    changeOrder.totalDeltaMaxCost > 0
+      ? `+${formatCurrencyRange(changeOrder.totalDeltaMinCost, changeOrder.totalDeltaMaxCost, currency)}`
+      : "No cost adjustment";
+
+  const changeBullets = changeOrder.changes.map((c, idx) => {
+    const quoteLine = c.triggerQuote?.verified
+      ? `   Client Quote (${c.triggerMessageLabel}): "${c.triggerQuote.quote}"`
+      : `   Source: ${c.triggerMessageLabel}`;
+    const effortNote =
+      c.deltaMaxHours > 0
+        ? `   Estimated Impact [${formatProvenanceLabel(c.provenance)}]: +${formatHourRange(c.deltaMinHours, c.deltaMaxHours)} (+${formatCurrencyRange(c.deltaMinCost, c.deltaMaxCost, currency)})`
+        : `   Impact Note [${formatProvenanceLabel(c.provenance)}]: Schedule / constraint update`;
+
+    return [
+      `${idx + 1}. ${c.title}`,
+      `   Locked Baseline: ${c.baselineText}`,
+      `   New Request: ${c.newRequestText}`,
+      quoteLine,
+      effortNote,
+    ].join("\n");
+  });
+
+  return [
+    `Subject: Change Order Addendum — ${state.briefSummary.projectTitle}`,
+    "",
+    "Hi there,",
+    "",
+    `Thanks for your update in ${changeOrder.triggeredByMessageLabel} for "${state.briefSummary.projectTitle}". Because the items below expand or shift our previously locked scope baseline, I've summarized the exact changes and estimated impact for your approval before we proceed:`,
+    "",
+    ...changeBullets,
+    "",
+    `Total Estimated Effort Delta [Freelancer-Estimated]: ${deltaHoursLabel}`,
+    `Total Estimated Cost Delta [Freelancer-Estimated]: ${deltaCostLabel}`,
+    `Timeline Impact: ${changeOrder.timelineImpactSummary}`,
+    "",
+    "Please reply to confirm you'd like me to proceed with this Change Order addendum, or let me know if you prefer to keep these additions for Phase 2.",
+    "",
+    "Best regards,",
+  ].join("\n");
+}
+
+/**
+ * Formats a structured Markdown Change Order Addendum document with baseline vs.
+ * new request comparison, verified verbatim client quotes, and cost/hour deltas.
+ */
+export function formatChangeOrderMarkdown(
+  state: BriefState,
+  changeOrder: ChangeOrderDraft
+): string {
+  const currency = resolveChangeOrderCurrency(state);
+  const deltaHoursLabel =
+    changeOrder.totalDeltaMaxHours > 0
+      ? `+${formatHourRange(changeOrder.totalDeltaMinHours, changeOrder.totalDeltaMaxHours)}`
+      : "0 hrs";
+  const deltaCostLabel =
+    changeOrder.totalDeltaMaxCost > 0
+      ? `+${formatCurrencyRange(changeOrder.totalDeltaMinCost, changeOrder.totalDeltaMaxCost, currency)}`
+      : formatCurrencyRange(0, 0, currency);
+
+  const rows = changeOrder.changes.map((c, idx) => {
+    const quoteText = c.triggerQuote?.verified
+      ? `"${c.triggerQuote.quote}" (${c.triggerMessageLabel})`
+      : c.triggerMessageLabel;
+    const hoursText =
+      c.deltaMaxHours > 0
+        ? `+${formatHourRange(c.deltaMinHours, c.deltaMaxHours)}`
+        : "Schedule / Constraint";
+    const costText =
+      c.deltaMaxCost > 0
+        ? `+${formatCurrencyRange(c.deltaMinCost, c.deltaMaxCost, currency)}`
+        : "—";
+
+    return [
+      `### ${idx + 1}. ${c.title}`,
+      `- **Locked Baseline:** ${c.baselineText}`,
+      `- **New Client Request:** ${c.newRequestText}`,
+      `- **Verified Client Quote:** ${quoteText}`,
+      `- **Delta Effort [${formatProvenanceLabel(c.provenance)}]:** ${hoursText} | **Delta Cost:** ${costText}`,
+    ].join("\n");
+  });
+
+  const baselineSummaryLine = state.baselineSnapshot
+    ? `**Baseline Locked:** ${state.baselineSnapshot.lockedAt} (${formatHourRange(state.baselineSnapshot.totalMinHours, state.baselineSnapshot.totalMaxHours)} / ${formatCurrencyRange(state.baselineSnapshot.totalMinCost, state.baselineSnapshot.totalMaxCost, currency)})`
+    : "**Baseline Locked:** Active session baseline";
+
+  return [
+    `# Change Order Addendum — ${state.briefSummary.projectTitle}`,
+    "",
+    baselineSummaryLine,
+    `**Triggered By:** ${changeOrder.triggeredByMessageLabel} | **Generated:** ${changeOrder.createdAt}`,
+    "",
+    "## Summary of Scope & Schedule Delta",
+    `- **Estimated Effort Delta [${formatProvenanceLabel("freelancer_estimated")}]:** ${deltaHoursLabel}`,
+    `- **Estimated Cost Delta [${formatProvenanceLabel("freelancer_estimated")}]:** ${deltaCostLabel}`,
+    `- **Timeline Impact:** ${changeOrder.timelineImpactSummary}`,
+    "",
+    "## Verified Scope Changes (Baseline vs. New Request)",
+    "",
+    ...rows,
   ].join("\n");
 }

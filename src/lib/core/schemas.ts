@@ -28,6 +28,7 @@ export type RequirementStatus = z.infer<typeof RequirementStatusSchema>;
 export const ProvenanceSchema = z.enum([
   "client_quoted",
   "freelancer_clarified",
+  "freelancer_estimated",
   "to_be_confirmed",
 ]);
 export type Provenance = z.infer<typeof ProvenanceSchema>;
@@ -109,6 +110,106 @@ export const ReadinessScoreSchema = z.object({
 });
 export type ReadinessScore = z.infer<typeof ReadinessScoreSchema>;
 
+export const EstimateCurrencySchema = z.enum([
+  "USD",
+  "EUR",
+  "GBP",
+  "INR",
+  "CAD",
+  "AUD",
+]);
+export type EstimateCurrency = z.infer<typeof EstimateCurrencySchema>;
+
+export const EstimateConfigSchema = z.object({
+  hourlyRate: z.number().min(0).max(10000).default(50),
+  currency: EstimateCurrencySchema.default("USD"),
+  contingencyPercent: z.number().min(0).max(100).default(15),
+});
+export type EstimateConfig = z.infer<typeof EstimateConfigSchema>;
+
+export const EstimateItemSchema = z.object({
+  id: z.string().min(1),
+  sourceAuditItemId: z.string().nullable().default(null),
+  title: z.string().min(1),
+  category: RequirementCategorySchema,
+  rationale: z.string().min(1),
+  minHours: z.number().min(0).max(10000),
+  maxHours: z.number().min(0).max(10000),
+  provenance: z.literal("freelancer_estimated").default("freelancer_estimated"),
+  customOverride: z.boolean().default(false),
+});
+export type EstimateItem = z.infer<typeof EstimateItemSchema>;
+
+export const BaselineAuditItemSnapshotSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  detail: z.string().min(1),
+  category: RequirementCategorySchema,
+  status: RequirementStatusSchema,
+  provenance: ProvenanceSchema,
+  quoteSpan: QuoteSpanSchema.nullable(),
+});
+export type BaselineAuditItemSnapshot = z.infer<
+  typeof BaselineAuditItemSnapshotSchema
+>;
+
+export const BaselineSnapshotSchema = z.object({
+  id: z.string().min(1),
+  lockedAt: z.string().min(1),
+  maxMessageIndex: z.number().int().min(0),
+  briefSummary: BriefSummarySchema,
+  confirmedAuditItemIds: z.array(z.string()),
+  auditItemsSnapshot: z.array(BaselineAuditItemSnapshotSchema).default([]),
+  estimateConfig: EstimateConfigSchema,
+  estimateItems: z.array(EstimateItemSchema),
+  totalMinHours: z.number().min(0),
+  totalMaxHours: z.number().min(0),
+  totalMinCost: z.number().min(0),
+  totalMaxCost: z.number().min(0),
+});
+export type BaselineSnapshot = z.infer<typeof BaselineSnapshotSchema>;
+
+export const ScopeDiffChangeKindSchema = z.enum([
+  "added_scope",
+  "expanded_quantity",
+  "timeline_shift",
+  "budget_shift",
+  "modified_constraint",
+]);
+export type ScopeDiffChangeKind = z.infer<typeof ScopeDiffChangeKindSchema>;
+
+export const ScopeDiffItemSchema = z.object({
+  id: z.string().min(1),
+  kind: ScopeDiffChangeKindSchema,
+  title: z.string().min(1),
+  baselineText: z.string().min(1),
+  newRequestText: z.string().min(1),
+  deltaMinHours: z.number().min(0),
+  deltaMaxHours: z.number().min(0),
+  deltaMinCost: z.number().min(0),
+  deltaMaxCost: z.number().min(0),
+  triggerQuote: QuoteSpanSchema.nullable(),
+  triggerMessageLabel: z.string().min(1),
+  provenance: z.literal("freelancer_estimated").default("freelancer_estimated"),
+});
+export type ScopeDiffItem = z.infer<typeof ScopeDiffItemSchema>;
+
+export const ChangeOrderDraftSchema = z.object({
+  id: z.string().min(1),
+  baselineId: z.string().min(1),
+  createdAt: z.string().min(1),
+  triggeredByMessageIndex: z.number().int().min(0),
+  triggeredByMessageLabel: z.string().min(1),
+  changes: z.array(ScopeDiffItemSchema),
+  totalDeltaMinHours: z.number().min(0),
+  totalDeltaMaxHours: z.number().min(0),
+  totalDeltaMinCost: z.number().min(0),
+  totalDeltaMaxCost: z.number().min(0),
+  timelineImpactSummary: z.string().min(1),
+  dismissed: z.boolean().default(false),
+});
+export type ChangeOrderDraft = z.infer<typeof ChangeOrderDraftSchema>;
+
 export const BriefStateSchema = z.object({
   id: z.string().min(1),
   domain: ProjectDomainSchema,
@@ -135,6 +236,10 @@ export const BriefStateSchema = z.object({
     })
     .nullable()
     .optional(),
+  estimateConfig: EstimateConfigSchema.optional(),
+  estimateItems: z.array(EstimateItemSchema).optional(),
+  baselineSnapshot: BaselineSnapshotSchema.nullable().optional(),
+  changeOrders: z.array(ChangeOrderDraftSchema).optional(),
 });
 export type BriefState = z.infer<typeof BriefStateSchema>;
 

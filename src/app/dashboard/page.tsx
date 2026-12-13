@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUpRight,
+  Calculator,
   CheckSquare,
   CopyCheck,
   FileText,
@@ -27,10 +28,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AuditList } from "@/components/studio/AuditList";
 import { BrandMark } from "@/components/landing/BrandMark";
+import {
+  ChangeOrderBanner,
+  ChangeOrderModal,
+} from "@/components/studio/ChangeOrderModal";
 import { ClientQuestionsPanel } from "@/components/studio/ClientQuestionsPanel";
 import { ContradictionsBanner } from "@/components/studio/ContradictionsBanner";
 import { DeliverablesChecklist } from "@/components/studio/DeliverablesChecklist";
 import { DraftBriefEditor } from "@/components/studio/DraftBriefEditor";
+import { EstimatePanel } from "@/components/studio/EstimatePanel";
 import { ExportToolbar } from "@/components/studio/ExportToolbar";
 import { GrillModeModal } from "@/components/studio/GrillModeModal";
 import { IntegrationsModal } from "@/components/studio/IntegrationsModal";
@@ -47,6 +53,13 @@ import { WorkspaceHistoryDrawer } from "@/components/studio/WorkspaceHistoryDraw
 import { useBriefState, type WorkspaceTab } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
 import {
+  buildDeterministicEstimates,
+  calculateEstimateTotals,
+  DEFAULT_ESTIMATE_CONFIG,
+  formatCurrencyRange,
+  formatHourRange,
+} from "@/lib/core/estimator";
+import {
   decodeSignOffReceiptHash,
   SIGNOFF_RECEIPT_HASH_PREFIX,
 } from "@/lib/core/signoff";
@@ -57,7 +70,7 @@ import {
   STRESS_DEMO_PRESET,
   type SamplePreset,
 } from "@/lib/data/samplePresets";
-import type { ProjectDomain } from "@/lib/core/schemas";
+import type { ChangeOrderDraft, ProjectDomain } from "@/lib/core/schemas";
 import {
   decodeSnapshotHash,
   parseImportedBriefJson,
@@ -107,6 +120,7 @@ function DashboardStudioInner() {
     setReconciliationSummary,
     grillModeOpen,
     setGrillModeOpen,
+    activeChangeOrderId,
     runAudit,
     reconcileReply,
     clearSession,
@@ -127,6 +141,13 @@ function DashboardStudioInner() {
     resolveViaGrillMode,
     queueViaGrillMode,
     dismissAuditItem,
+    updateEstimateConfig,
+    updateEstimateItem,
+    addEstimateItem,
+    deleteEstimateItem,
+    lockBaseline,
+    unlockBaseline,
+    dismissChangeOrder,
   } = useBriefState();
 
   const [rawInput, setRawInput] = useState("");
@@ -137,6 +158,9 @@ function DashboardStudioInner() {
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [signOffModalOpen, setSignOffModalOpen] = useState(false);
   const [integrationsModalOpen, setIntegrationsModalOpen] = useState(false);
+  const [changeOrderModalOpen, setChangeOrderModalOpen] = useState(false);
+  const [selectedChangeOrder, setSelectedChangeOrder] =
+    useState<ChangeOrderDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const autoTriggerRef = useRef<string | null>(null);
   const snapshotLoadedRef = useRef(false);
@@ -336,6 +360,39 @@ function DashboardStudioInner() {
     };
   }, [state]);
 
+  const estimatePrintSummary = useMemo(() => {
+    if (!state) return null;
+    const cfg = state.estimateConfig ?? DEFAULT_ESTIMATE_CONFIG;
+    const derived = buildDeterministicEstimates(
+      state.auditItems,
+      state.checklist,
+      state.domain,
+      cfg,
+      state.estimateItems ?? []
+    );
+    if (state.estimateItems !== undefined) {
+      const totals = calculateEstimateTotals(state.estimateItems, cfg);
+      return { ...derived, items: state.estimateItems, ...totals };
+    }
+    return derived;
+  }, [state]);
+
+  const activeChangeOrders = useMemo(
+    () => (state?.changeOrders ?? []).filter((co) => !co.dismissed),
+    [state]
+  );
+
+  const bannerChangeOrder = useMemo(() => {
+    if (activeChangeOrders.length === 0) return null;
+    if (activeChangeOrderId) {
+      return (
+        activeChangeOrders.find((co) => co.id === activeChangeOrderId) ??
+        activeChangeOrders[0]
+      );
+    }
+    return activeChangeOrders[0];
+  }, [activeChangeOrders, activeChangeOrderId]);
+
   const handleSubmitAudit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rawInput.trim() || rawInput.length > MAX_MESSAGE_LENGTH) return;
@@ -398,6 +455,12 @@ function DashboardStudioInner() {
       label: "Questions",
       count: stats.openQuestionsCount,
       icon: <HelpCircle className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: "estimates",
+      label: "Estimates",
+      count: estimatePrintSummary?.items.length ?? 0,
+      icon: <Calculator className="h-4 w-4" aria-hidden="true" />,
     },
   ];
 
@@ -979,6 +1042,22 @@ function DashboardStudioInner() {
                 }
               />
 
+              {/* Post-Baseline Scope Diff / Change Order Notification Banner */}
+              {bannerChangeOrder && (
+                <ChangeOrderBanner
+                  state={state}
+                  changeOrder={bannerChangeOrder}
+                  onOpenModal={() => {
+                    setSelectedChangeOrder(bannerChangeOrder);
+                    setChangeOrderModalOpen(true);
+                  }}
+                  onDismiss={() => {
+                    dismissChangeOrder(bannerChangeOrder.id, true);
+                    showToast("Dismissed change order banner");
+                  }}
+                />
+              )}
+
               {/* Split-Pane Studio (Locked Source Left / Active Workspace Right) */}
               <div className="grid gap-6 lg:grid-cols-12 items-start">
                 <div className="lg:col-span-5 xl:col-span-4">
@@ -1064,6 +1143,31 @@ function DashboardStudioInner() {
                             clarifyingQuestion: question,
                           })
                         }
+                      />
+                    )}
+
+                    {activeTab === "estimates" && (
+                      <EstimatePanel
+                        state={state}
+                        onUpdateConfig={updateEstimateConfig}
+                        onUpdateItem={updateEstimateItem}
+                        onAddItem={addEstimateItem}
+                        onDeleteItem={deleteEstimateItem}
+                        onLockBaseline={() => {
+                          lockBaseline();
+                          showToast(
+                            "Baseline scope locked — future client replies will auto-diff"
+                          );
+                        }}
+                        onUnlockBaseline={() => {
+                          unlockBaseline();
+                          showToast("Baseline scope unlocked");
+                        }}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                        onOpenChangeOrder={(co) => {
+                          setSelectedChangeOrder(co);
+                          setChangeOrderModalOpen(true);
+                        }}
                       />
                     )}
                   </div>
@@ -1155,6 +1259,82 @@ function DashboardStudioInner() {
                   </ol>
                 )}
               </section>
+
+              {estimatePrintSummary && estimatePrintSummary.items.length > 0 && (
+                <section className="space-y-2 border-t border-gray-300 pt-4">
+                  <h2 className="text-lg font-semibold">
+                    Effort &amp; Cost Estimate (Freelancer-Estimated)
+                  </h2>
+                  <p className="text-xs text-gray-600">
+                    Rate:{" "}
+                    {estimatePrintSummary.config.hourlyRate}{" "}
+                    {estimatePrintSummary.config.currency}/hr · Contingency:{" "}
+                    {estimatePrintSummary.config.contingencyPercent}% · Total:{" "}
+                    {formatHourRange(
+                      estimatePrintSummary.totalMinHours,
+                      estimatePrintSummary.totalMaxHours
+                    )}{" "}
+                    (
+                    {formatCurrencyRange(
+                      estimatePrintSummary.totalMinCost,
+                      estimatePrintSummary.totalMaxCost,
+                      estimatePrintSummary.config.currency
+                    )}
+                    )
+                  </p>
+                  <ul className="list-disc pl-5 text-sm space-y-1">
+                    {estimatePrintSummary.items.map((item) => (
+                      <li key={item.id}>
+                        {item.title} —{" "}
+                        {formatHourRange(item.minHours, item.maxHours)} (
+                        {formatCurrencyRange(
+                          item.minHours * estimatePrintSummary.config.hourlyRate,
+                          item.maxHours * estimatePrintSummary.config.hourlyRate,
+                          estimatePrintSummary.config.currency
+                        )}
+                        )
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {activeChangeOrders.length > 0 && (
+                <section className="space-y-2 border-t border-gray-300 pt-4">
+                  <h2 className="text-lg font-semibold">
+                    Change Order Addendums
+                  </h2>
+                  {activeChangeOrders.map((co) => (
+                    <div key={co.id} className="space-y-1 text-sm">
+                      <p className="font-semibold">
+                        {co.triggeredByMessageLabel} (+
+                        {formatHourRange(
+                          co.totalDeltaMinHours,
+                          co.totalDeltaMaxHours
+                        )}
+                        {" · +"}
+                        {formatCurrencyRange(
+                          co.totalDeltaMinCost,
+                          co.totalDeltaMaxCost,
+                          estimatePrintSummary?.config.currency ?? "USD"
+                        )}
+                        )
+                      </p>
+                      <ul className="list-disc pl-5 space-y-0.5">
+                        {co.changes.map((c) => (
+                          <li key={c.id}>
+                            {c.title}: &ldquo;{c.baselineText}&rdquo; → &ldquo;
+                            {c.newRequestText}&rdquo;
+                            {c.triggerQuote?.verified
+                              ? ` [Quote: "${c.triggerQuote.quote}"]`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </section>
+              )}
             </article>
 
             {/* Interactive Grill Mode Modal */}
@@ -1186,6 +1366,21 @@ function DashboardStudioInner() {
               open={integrationsModalOpen}
               state={state}
               onClose={() => setIntegrationsModalOpen(false)}
+            />
+
+            {/* Diffed Change-Order Modal */}
+            <ChangeOrderModal
+              open={changeOrderModalOpen}
+              state={state}
+              changeOrder={selectedChangeOrder ?? bannerChangeOrder}
+              onClose={() => setChangeOrderModalOpen(false)}
+              onHighlightQuote={(span) =>
+                highlightQuote(span, undefined, "unclear")
+              }
+              onRelockBaseline={() => {
+                lockBaseline();
+                showToast("Updated locked baseline to latest scope");
+              }}
             />
           </>
         )}

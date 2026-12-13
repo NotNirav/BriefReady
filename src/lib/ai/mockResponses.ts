@@ -356,6 +356,7 @@ export function buildMockReconcileResult(
   };
 
   const resolvedItemIds: string[] = [];
+  const usedClauses = new Set<string>();
   const candidateUpdates: AuditItem[] = currentState.auditItems.map((item) => {
     if (
       item.dismissed ||
@@ -388,6 +389,7 @@ export function buildMockReconcileResult(
       return item;
     }
 
+    usedClauses.add(chosenQuote);
     resolvedItemIds.push(item.id);
     return {
       ...item,
@@ -405,7 +407,95 @@ export function buildMockReconcileResult(
     };
   });
 
-  const verified = verifyAuditItems(updatedMessages, candidateUpdates);
+  const NEW_SCOPE_PATTERNS: Array<{
+    pattern: RegExp;
+    title: string;
+    category: RequirementCategory;
+  }> = [
+    {
+      pattern: /\b(?:analytics\s+dashboard|reporting\s+dashboard|dashboard)\b/i,
+      title: "Analytics Dashboard",
+      category: "features",
+    },
+    {
+      pattern: /\b(?:user\s+accounts?|auth(?:entication)?|login|sign-?up|rbac)\b/i,
+      title: "User Authentication & Accounts",
+      category: "features",
+    },
+    {
+      pattern: /\b(?:blog|cms|content\s+management)\b/i,
+      title: "Blog / CMS Integration",
+      category: "deliverables",
+    },
+    {
+      pattern: /\b(?:stripe|checkout|payment|subscription)\b/i,
+      title: "Payment / Checkout Expansion",
+      category: "features",
+    },
+    {
+      pattern: /\b(?:mobile\s+app|ios|android|dark\s+mode|multi-?language|i18n)\b/i,
+      title: "Additional Platform / UX Feature",
+      category: "features",
+    },
+    {
+      pattern: /\b(?:booking|calendar|crm|webhook|api\s+integration|seo)\b/i,
+      title: "Additional Integration / Capability",
+      category: "features",
+    },
+  ];
+
+  const existingDetailsLower = new Set(
+    candidateUpdates.map((i) => i.detail.toLowerCase())
+  );
+  const newScopeCandidates: AuditItem[] = [];
+  for (let idx = 0; idx < clauses.length; idx++) {
+    const clause = clauses[idx];
+    if (usedClauses.has(clause)) continue;
+    const containsVagueTrap = VAGUE_LEXICON.some((entry) =>
+      new RegExp(entry.pattern, "i").test(clause)
+    );
+    if (containsVagueTrap) continue;
+
+    const matchedSpec = NEW_SCOPE_PATTERNS.find((spec) =>
+      spec.pattern.test(clause)
+    );
+    const hasAdditionCue = /\b(?:also\s+add|plus|additionally|include\s+a)\b/i.test(
+      clause
+    );
+    if (!matchedSpec && !hasAdditionCue) continue;
+
+    const span = findVerifiedSpan(replyText, clause);
+    if (!span.verified) continue;
+    if (existingDetailsLower.has(span.quote.toLowerCase())) continue;
+
+    existingDetailsLower.add(span.quote.toLowerCase());
+    newScopeCandidates.push({
+      id: `new-scope-${nextIndex}-${idx + 1}`,
+      category: matchedSpec?.category ?? "features",
+      title: matchedSpec?.title ?? "Added Client Requirement",
+      detail: span.quote,
+      status: "confirmed",
+      provenance: "client_quoted",
+      riskLevel: "medium",
+      riskRationale: `Added in Client Reply #${nextIndex} after initial brief.`,
+      quoteSpan: {
+        messageIndex: nextIndex,
+        quote: span.quote,
+        start: span.start,
+        end: span.end,
+        verified: true,
+      },
+      clarifyingQuestion: null,
+      quickOptions: [],
+      freelancerNote: null,
+      dismissed: false,
+    });
+  }
+
+  const verified = verifyAuditItems(updatedMessages, [
+    ...candidateUpdates,
+    ...newScopeCandidates,
+  ]);
   const newVagueItems = scanVagueTerms(replyText, nextIndex, verified.items);
   const preConflictItems = [...verified.items, ...newVagueItems];
   const newConflictItems = contradictionsToAuditItems(
@@ -500,12 +590,18 @@ export function buildMockReconcileResult(
   ).length;
 
   const newItemIds = [
+    ...newScopeCandidates.map((i) => i.id),
     ...newVagueItems.map((i) => i.id),
     ...newConflictItems.map((i) => i.id),
   ];
   const summaryParts = [
     `${resolvedItemIds.length} gap${resolvedItemIds.length === 1 ? "" : "s"} resolved with verified quotes`,
   ];
+  if (newScopeCandidates.length > 0) {
+    summaryParts.push(
+      `${newScopeCandidates.length} new scope item${newScopeCandidates.length === 1 ? "" : "s"} detected`
+    );
+  }
   if (newVagueItems.length > 0) {
     summaryParts.push(
       `${newVagueItems.length} new vague term${newVagueItems.length === 1 ? "" : "s"} flagged`

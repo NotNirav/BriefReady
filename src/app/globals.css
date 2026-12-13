@@ -41,6 +41,10 @@
   --status-clarified-text: #1d4ed8;
   --status-clarified-border: #bfdbfe;
 
+  --status-estimated-bg: #f5f3ff;
+  --status-estimated-text: #5b21b6;
+  --status-estimated-border: #ddd6fe;
+
   --shadow-xs: 0 1px 2px rgba(20, 21, 26, 0.04);
   --shadow-sm: 0 6px 20px -6px rgba(20, 21, 26, 0.06), 0 1px 3px rgba(20, 21, 26, 0.04);
   --shadow-md: 0 18px 40px -14px rgba(20, 21, 26, 0.14), 0 4px 12px -4px rgba(20, 21, 26, 0.05);
