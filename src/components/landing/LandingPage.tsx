@@ -20,6 +20,8 @@ import { BrandMark } from "@/components/landing/BrandMark";
 import { BRIEFREADY_STORAGE_KEY } from "@/hooks/useBriefState";
 import { MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
 import { savePendingAudit } from "@/lib/utils/pendingAudit";
+import { AttachmentDropzone } from "@/components/studio/AttachmentDropzone";
+import { useAttachment } from "@/hooks/useAttachment";
 import { SAMPLE_PRESETS, type SamplePreset } from "@/lib/data/samplePresets";
 import type { ProjectDomain } from "@/lib/core/schemas";
 import { scanVagueTerms } from "@/lib/core/vagueLexicon";
@@ -441,6 +443,8 @@ export function LandingPage() {
   const [activePreview, setActivePreview] =
     useState<WorkspacePreviewKey>("audit");
   const [rawInput, setRawInput] = useState("");
+  const upload = useAttachment(rawInput);
+  const [storageError, setStorageError] = useState(false);
   const [selectedDomain, setSelectedDomain] =
     useState<ProjectDomain>("web_dev");
 
@@ -461,9 +465,9 @@ export function LandingPage() {
   }, []);
 
   const liveDetectedTraps = useMemo(() => {
-    if (!rawInput.trim()) return [];
-    return scanVagueTerms(rawInput, 0);
-  }, [rawInput]);
+    if (!upload.message.rawText.trim()) return [];
+    return scanVagueTerms(upload.message.rawText, 0);
+  }, [upload.message.rawText]);
 
   const prevDeckIndex = (deckIndex - 1 + DECK_CARDS.length) % DECK_CARDS.length;
   const nextDeckIndex = (deckIndex + 1) % DECK_CARDS.length;
@@ -475,13 +479,14 @@ export function LandingPage() {
     WORKSPACE_PREVIEWS.find((item) => item.key === activePreview) ??
     WORKSPACE_PREVIEWS[0];
 
-  const isOverLimit = rawInput.length > MAX_MESSAGE_LENGTH;
+  const { isOverLimit } = upload;
 
   const launchPreset = (presetId: string) => {
     router.push(`/dashboard?preset=${encodeURIComponent(presetId)}`);
   };
 
   const handleLoadIntoComposer = (preset: SamplePreset) => {
+    upload.reset();
     setRawInput(preset.rawText);
     setSelectedDomain(preset.domain);
     const inputEl = document.getElementById("landing-message-input");
@@ -490,8 +495,11 @@ export function LandingPage() {
 
   const handleSubmitCustomAudit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rawInput.trim() || isOverLimit) return;
-    savePendingAudit({ rawText: rawInput.trim(), domain: selectedDomain });
+    if (!upload.canSubmit) return;
+    if (!savePendingAudit({ rawText: rawInput.trim(), domain: selectedDomain, attachment: upload.attachment })) {
+      setStorageError(true);
+      return;
+    }
     router.push("/dashboard?pending=1");
   };
 
@@ -822,12 +830,13 @@ export function LandingPage() {
             {/* Direct Custom Message Composer with Live Client-Side Vague Scan */}
             <form
               onSubmit={handleSubmitCustomAudit}
+              {...upload.dropProps}
               className="rounded-[24px] border border-[var(--border-subtle)] bg-white p-6 sm:p-8 shadow-[var(--shadow-sm)] space-y-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h3 className="font-display text-[21px] font-semibold tracking-[-0.025em] text-[var(--ink-primary)]">
-                    Or paste your own messy client thread
+                    Paste a client thread or attach a file
                   </h3>
                   <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
                     Watch BriefReady spot vague scope words live as you paste,
@@ -877,6 +886,8 @@ export function LandingPage() {
                 />
               </div>
 
+              <AttachmentDropzone upload={upload} />
+              {storageError && <p role="alert">Browser storage is unavailable. Open the dashboard to audit directly.</p>}
               {/* Real-Time Live Trap Detection Strip */}
               {liveDetectedTraps.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--status-unclear-border)] bg-[var(--status-unclear-bg)] px-4 py-2.5 text-[14px] text-[var(--status-unclear-text)]">
@@ -905,7 +916,7 @@ export function LandingPage() {
                         : ""
                     }
                   >
-                    {rawInput.length.toLocaleString()} /{" "}
+                    {upload.message.rawText.length.toLocaleString()} /{" "}
                     {MAX_MESSAGE_LENGTH.toLocaleString()} characters
                   </span>
                   {" · "}Stateless browser session
@@ -913,7 +924,7 @@ export function LandingPage() {
 
                 <button
                   type="submit"
-                  disabled={!rawInput.trim() || isOverLimit}
+                  disabled={!upload.canSubmit}
                   className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-obsidian)] px-6 py-3 text-[15px] font-semibold text-white shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Sparkles className="h-4 w-4 text-[#ffe81a]" aria-hidden="true" />

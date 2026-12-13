@@ -20,6 +20,7 @@ import {
   type ChecklistItem,
   type EstimateConfig,
   type EstimateItem,
+  type MediaMetadata,
   type ProjectDomain,
   type QuoteSpan,
   ReconcileResponseSchema,
@@ -894,7 +895,7 @@ export function useBriefState() {
   );
 
   const runAudit = useCallback(
-    async (rawText: string, domain: ProjectDomain): Promise<boolean> => {
+    async (rawText: string, domain: ProjectDomain, mediaMetadata?: MediaMetadata): Promise<boolean> => {
       setIsLoading(true);
       setError(null);
       setReconciliationSummary(null);
@@ -904,7 +905,7 @@ export function useBriefState() {
         const response = await fetch(API_ROUTES.AUDIT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rawText, domain }),
+          body: JSON.stringify({ rawText, domain, mediaMetadata }),
         });
 
         if (!response.ok) {
@@ -937,7 +938,7 @@ export function useBriefState() {
   );
 
   const reconcileReply = useCallback(
-    async (replyText: string): Promise<ReconciliationSummary | null> => {
+    async (replyText: string, mediaMetadata?: MediaMetadata): Promise<ReconciliationSummary | null> => {
       if (!state) return null;
       setIsReconciling(true);
       setError(null);
@@ -946,7 +947,7 @@ export function useBriefState() {
         const response = await fetch(API_ROUTES.RECONCILE, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ currentState: state, replyText }),
+          body: JSON.stringify({ currentState: state, replyText, mediaMetadata }),
         });
 
         if (!response.ok) {

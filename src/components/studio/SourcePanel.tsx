@@ -3,6 +3,8 @@
 import { Lock, MessageSquareText, Sparkles } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { HighlightedSpan } from "@/hooks/useBriefState";
+import { mediaLocation } from "@/lib/core/verifier";
+import { MediaNotes, MediaSourceViewer } from "./MediaSourceViewer";
 import type {
   AuditItem,
   ClientMessage,
@@ -205,6 +207,12 @@ export function SourcePanel({
                   {formatMessageTime(msg.timestamp)}
                 </time>
               </header>
+              {msg.mediaMetadata && (
+                <div className="mb-2 text-xs text-[var(--ink-secondary)] [overflow-wrap:anywhere]">
+                  {msg.mediaMetadata.fileName}
+                  <MediaNotes media={msg.mediaMetadata} />
+                </div>
+              )}
 
               <p className="whitespace-pre-wrap break-words rounded-[16px] bg-[var(--bg-canvas)]/75 p-4 text-[14px] leading-relaxed text-[var(--ink-primary)]">
                 {split.hasMatch ? (
@@ -218,6 +226,7 @@ export function SourcePanel({
                           : "bg-[#bbf7d0] ring-[#16a34a]"
                       }`}
                     >
+                      <MediaSourceViewer anchor={highlightedSpan ? mediaLocation(msg, highlightedSpan) : undefined} />
                       {split.match}
                     </mark>
                     {split.after}
@@ -243,6 +252,7 @@ export function SourcePanel({
                           }
                           className={`inline rounded px-1 py-0.5 font-medium transition-colors ${segTone}`}
                         >
+                          <MediaSourceViewer anchor={seg.span.mediaAnchor} />
                           {msg.rawText.slice(seg.start, seg.end)}
                         </button>
                       );
@@ -263,7 +273,7 @@ export function SourcePanel({
       </div>
 
       {replyReconcileSlot && (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 p-4">
+        <div className="max-h-[50vh] overflow-y-auto border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 p-4">
           {replyReconcileSlot}
         </div>
       )}

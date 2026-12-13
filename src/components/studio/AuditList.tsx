@@ -19,6 +19,7 @@ import type {
   RiskLevel,
 } from "@/lib/core/schemas";
 import type { AuditStageFilter } from "./ReadinessMeter";
+import { MediaSourceViewer } from "./MediaSourceViewer";
 import {
   CATEGORY_LABELS,
   ProvenanceBadge,
@@ -404,7 +405,8 @@ export function AuditList({
                           className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]"
                           aria-hidden="true"
                         />
-                        <span className="italic">
+                        <span className="italic [overflow-wrap:anywhere]">
+                          <MediaSourceViewer anchor={item.quoteSpan.mediaAnchor} />
                           &ldquo;{item.quoteSpan.quote}&rdquo;
                         </span>
                       </button>

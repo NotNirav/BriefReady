@@ -74,6 +74,16 @@ Freelancers lose hours and margin when vague client messages turn into silent as
 
 ---
 
+## Voice notes, screenshots and PDF intake
+
+Use **Attach file** or drop a file on the landing page composer, the dashboard intake form or the expanded reply form. Each message supports one file up to 4,000,000 bytes and optional typed text. Supported formats include MP3, OGG, WAV, M4A, PNG, JPEG, WebP and PDF.
+
+Review the extracted text and warnings before submitting. Click an audit quote to jump to its transcript timestamp, PDF page or screenshot excerpt. Verification checks the quote against the extraction. Gemini can misread the original, so check important details against the file. Visual observations are displayed separately and cannot serve as quotes.
+
+- `POST /api/ingest` takes one multipart `file`, checks the MIME type and signature, and returns `rawText`, `mediaKind`, `mediaAnchors`, `mediaMetadata` and `warnings`. Send the text and optional `mediaMetadata` to `/api/audit` or use the text as `replyText` with `/api/reconcile`. The combined message limit is 20,000 characters.
+- Live extraction sends the file to Gemini. BriefReady handles the bytes in memory. Browser history and snapshots can include the filename, text, observations, warnings and locations. They exclude the original file.
+- With `USE_MOCK_AI=true` or no API key, extraction returns labeled sample content for the file type. Set `USE_MOCK_AI=false` and configure `GEMINI_API_KEY` for real transcription and OCR.
+
 ## 60-Second Live Demo Walkthrough
 
 Run this directly on **[brief-ready-three-mocha.vercel.app](https://brief-ready-three-mocha.vercel.app)** (or run `npm run demo https://brief-ready-three-mocha.vercel.app` from your terminal):
@@ -89,6 +99,8 @@ Run this directly on **[brief-ready-three-mocha.vercel.app](https://brief-ready-
 
 ```mermaid
 flowchart LR
+    F["Voice note, screenshot or PDF"] --> ING["POST /api/ingest"]
+    ING -->|"Extracted text + locations"| U
     U["Client Message + Domain"] --> API["POST /api/audit (Zod + 100 KB Cap)"]
     API -->|"Live Gemini Mode"| GEM["geminiClient.ts (gemini-3.5-flash-lite + 1-retry repair)"]
     API -->|"Deterministic Offline Mode"| MOCK["mockResponses.ts"]
@@ -193,8 +205,7 @@ node demos/run-demo.mjs https://brief-ready-three-mocha.vercel.app
 
 ## Coming Next
 
-1. **Multimodal Voice Note, Screenshot & PDF Ingestion** ([`docs/improvement-1.md`](docs/improvement-1.md)): Drop WhatsApp audio notes, Figma/UI screenshots, and RFP PDFs directly into the composer with timestamp and page-anchored provenance spans.
-2. **Scope-to-Estimate Breakdown & Diffed Change-Order Generator** ([`docs/improvement-2.md`](docs/improvement-2.md)): Turn confirmed deliverables into milestone effort/cost ranges (`Freelancer-estimated`) and auto-generate Change Order addenda whenever client replies alter locked scope.
+1. **Scope-to-Estimate Breakdown & Diffed Change-Order Generator** ([`docs/improvement-2.md`](docs/improvement-2.md)): Turn confirmed deliverables into milestone effort/cost ranges (`Freelancer-estimated`) and auto-generate Change Order addenda whenever client replies alter locked scope.
 
 ---
 
