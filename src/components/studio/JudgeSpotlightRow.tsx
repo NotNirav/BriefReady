@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import type { HighlightedSpan, WorkspaceTab } from "@/hooks/useBriefState";
-import { SAMPLE_PRESETS } from "@/lib/data/samplePresets";
+import { SAMPLE_PRESETS, STRESS_DEMO_PRESET } from "@/lib/data/samplePresets";
 import type {
   AuditItem,
   BriefState,
@@ -67,13 +67,11 @@ export function JudgeSpotlightRow({
 
   const matchingSampleReply = useMemo(() => {
     const initialRaw = state.messages[0]?.rawText.trim() ?? "";
-    const exact = SAMPLE_PRESETS.find((p) => p.rawText.trim() === initialRaw);
-    if (exact) return exact.sampleFollowUpReply;
-    const byDomain = SAMPLE_PRESETS.find((p) => p.domain === state.domain);
-    return (
-      byDomain?.sampleFollowUpReply ?? SAMPLE_PRESETS[0].sampleFollowUpReply
+    const exact = [...SAMPLE_PRESETS, STRESS_DEMO_PRESET].find(
+      (p) => p.rawText.trim() === initialRaw
     );
-  }, [state.messages, state.domain]);
+    return exact?.sampleFollowUpReply ?? null;
+  }, [state.messages]);
 
   const coverageByCategory = useMemo(() => {
     return COVERAGE_COLUMNS.map((col) => {
@@ -87,7 +85,8 @@ export function JudgeSpotlightRow({
     });
   }, [state.auditItems]);
 
-  const canSimulateFirstReply = state.messages.length === 1 && gapCount > 0;
+  const canSimulateFirstReply =
+    Boolean(matchingSampleReply) && state.messages.length === 1 && gapCount > 0;
 
   return (
     <section
@@ -269,7 +268,7 @@ export function JudgeSpotlightRow({
             <button
               type="button"
               onClick={
-                canSimulateFirstReply
+                canSimulateFirstReply && matchingSampleReply
                   ? () => onSimulateReply(matchingSampleReply)
                   : gapCount > 0
                     ? onOpenGrillMode
@@ -301,7 +300,7 @@ export function JudgeSpotlightRow({
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
-          {canSimulateFirstReply ? (
+          {canSimulateFirstReply && matchingSampleReply ? (
             <>
               <button
                 type="button"
@@ -334,14 +333,24 @@ export function JudgeSpotlightRow({
               </button>
             </>
           ) : gapCount > 0 ? (
-            <button
-              type="button"
-              onClick={onOpenGrillMode}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#14151a] shadow-xs transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.98]"
-            >
-              <Flame className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-              <span>Launch Grill Mode</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onOpenGrillMode}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#14151a] shadow-xs transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.98]"
+              >
+                <Flame className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+                <span>Launch Grill Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onJumpTab("questions")}
+                className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/25"
+              >
+                <span>Draft client questions</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </>
           ) : (
             <button
               type="button"

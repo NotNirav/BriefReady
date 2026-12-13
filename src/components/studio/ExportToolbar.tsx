@@ -47,12 +47,14 @@ interface ExportToolbarProps {
   state: BriefState;
   onOpenSignOffModal?: () => void;
   onOpenIntegrationsModal?: () => void;
+  omitModalShortcuts?: boolean;
 }
 
 export function ExportToolbar({
   state,
   onOpenSignOffModal,
   onOpenIntegrationsModal,
+  omitModalShortcuts = false,
 }: ExportToolbarProps) {
   const [copiedKey, setCopiedKey] = useState<
     "questions" | "markdown" | "snapshot" | null
@@ -157,7 +159,7 @@ export function ExportToolbar({
             role="menu"
             className="absolute right-0 mt-2 w-60 rounded-[18px] border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-md)] z-30"
           >
-            {onOpenSignOffModal && (
+            {!omitModalShortcuts && onOpenSignOffModal && (
               <button
                 type="button"
                 role="menuitem"
@@ -172,7 +174,7 @@ export function ExportToolbar({
               </button>
             )}
 
-            {onOpenIntegrationsModal && (
+            {!omitModalShortcuts && onOpenIntegrationsModal && (
               <button
                 type="button"
                 role="menuitem"

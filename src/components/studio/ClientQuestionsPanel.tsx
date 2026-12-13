@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import {
   formatEmailQuestions,
   formatWhatsAppQuestions,
+  type OutreachTone,
 } from "@/lib/utils/exporters";
 import type { AuditItem, BriefState, RiskLevel } from "@/lib/core/schemas";
 import { CATEGORY_LABELS, RiskBadge } from "@/components/ui/StatusBadges";
@@ -34,6 +35,7 @@ export function ClientQuestionsPanel({
   onUpdateQuestion,
 }: ClientQuestionsPanelProps) {
   const [channel, setChannel] = useState<QuestionChannel>("email");
+  const [tone, setTone] = useState<OutreachTone>("friendly");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftQuestion, setDraftQuestion] = useState("");
   const [copied, setCopied] = useState(false);
@@ -51,9 +53,9 @@ export function ClientQuestionsPanel({
 
   const formattedMessage = useMemo(() => {
     return channel === "email"
-      ? formatEmailQuestions(state)
-      : formatWhatsAppQuestions(state);
-  }, [channel, state]);
+      ? formatEmailQuestions(state, tone)
+      : formatWhatsAppQuestions(state, tone);
+  }, [channel, tone, state]);
 
   const handleCopyFormatted = async () => {
     try {
@@ -90,40 +92,71 @@ export function ClientQuestionsPanel({
           </p>
         </div>
 
-        {/* Connected Segmented Channel Switcher */}
-        <div
-          className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
-          role="radiogroup"
-          aria-label="Message format"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={channel === "email"}
-            onClick={() => setChannel("email")}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150 ${
-              channel === "email"
-                ? "bg-[var(--bg-obsidian)] text-white"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-            }`}
+        {/* Connected Segmented Channel + Tone Switchers */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
+            role="radiogroup"
+            aria-label="Outreach tone"
           >
-            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Email</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={channel === "whatsapp"}
-            onClick={() => setChannel("whatsapp")}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150 ${
-              channel === "whatsapp"
-                ? "bg-[var(--bg-obsidian)] text-white"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-            }`}
+            {(
+              [
+                ["friendly", "Friendly"],
+                ["direct", "Direct"],
+                ["formal", "Formal"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={tone === value}
+                onClick={() => setTone(value)}
+                className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-[background-color,color] duration-150 ${
+                  tone === value
+                    ? "bg-white text-[var(--ink-primary)] shadow-[var(--shadow-xs)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
+            role="radiogroup"
+            aria-label="Message format"
           >
-            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>WhatsApp / Slack</span>
-          </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={channel === "email"}
+              onClick={() => setChannel("email")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150 ${
+                channel === "email"
+                  ? "bg-[var(--bg-obsidian)] text-white"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Email</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={channel === "whatsapp"}
+              onClick={() => setChannel("whatsapp")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-[background-color,color] duration-150 ${
+                channel === "whatsapp"
+                  ? "bg-[var(--bg-obsidian)] text-white"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>WhatsApp / Slack</span>
+            </button>
+          </div>
         </div>
       </div>
 

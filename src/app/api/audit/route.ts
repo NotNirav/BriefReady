@@ -12,6 +12,8 @@ import {
 import { buildMockAuditState } from "@/lib/ai/mockResponses";
 import { AuditRequestSchema } from "@/lib/core/schemas";
 
+export const maxDuration = 60;
+
 const SECURITY_RESPONSE_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

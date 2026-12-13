@@ -42,6 +42,10 @@ export function IntegrationsModal({
   const [slackWebhook, setSlackWebhook] = useState("");
 
   const [busy, setBusy] = useState(false);
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [discoveredItems, setDiscoveredItems] = useState<
+    Array<{ id: string; title: string; url?: string }>
+  >([]);
   const [previewJson, setPreviewJson] = useState<string>("");
   const [copiedPayload, setCopiedPayload] = useState(false);
   const [resultBanner, setResultBanner] = useState<{
@@ -131,6 +135,61 @@ export function IntegrationsModal({
     }
   };
 
+  const runDiscover = async () => {
+    setDiscoverBusy(true);
+    setError(null);
+    setResultBanner(null);
+
+    try {
+      const res = await fetch("/api/integrations/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          apiKey:
+            provider === "notion"
+              ? notionKey
+              : provider === "linear"
+                ? linearKey
+                : undefined,
+          webhookUrl: provider === "slack" ? slackWebhook : undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        items?: Array<{ id: string; title: string; url?: string }>;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "Could not load workspace targets.");
+        setDiscoveredItems([]);
+        return;
+      }
+
+      const items = data.items ?? [];
+      setDiscoveredItems(items);
+      if (provider === "notion" && items[0] && !notionPageId.trim()) {
+        setNotionPageId(items[0].id);
+      }
+      if (provider === "linear" && items[0] && !linearTeamId.trim()) {
+        setLinearTeamId(items[0].id);
+      }
+      setResultBanner({
+        summary:
+          provider === "slack"
+            ? "Webhook URL format verified and ready to send."
+            : items.length > 0
+              ? `Loaded ${items.length} ${provider === "notion" ? "pages" : "teams"}.`
+              : `Connected, but no ${provider === "notion" ? "shared pages" : "teams"} found.`,
+        mode: "live",
+      });
+    } catch {
+      setError("Network error while checking integration credentials.");
+    } finally {
+      setDiscoverBusy(false);
+    }
+  };
+
   const handleCopyPayload = async () => {
     if (!previewJson) return;
     try {
@@ -193,6 +252,7 @@ export function IntegrationsModal({
                 setError(null);
                 setResultBanner(null);
                 setPreviewJson("");
+                setDiscoveredItems([]);
               }}
               className={`flex-1 rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
                 provider === id
@@ -209,40 +269,94 @@ export function IntegrationsModal({
         {/* Provider Inputs */}
         <div className="space-y-3 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 p-4">
           {provider === "notion" && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
-                  Notion Integration Token
-                </label>
-                <input
-                  type="password"
-                  value={notionKey}
-                  onChange={(e) => setNotionKey(e.target.value)}
-                  placeholder={
-                    configured.notion
-                      ? "Configured on server (optional override)"
-                      : "secret_..."
-                  }
-                  className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-muted)]">
+                <span>
+                  Create a Notion internal integration, share a parent page with it, then click Load my pages.
+                </span>
+                <a
+                  href="https://www.notion.so/profile/integrations"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  <span>Open Notion Integrations</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
               </div>
-              <div>
-                <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
-                  Parent Page ID
-                </label>
-                <input
-                  type="text"
-                  value={notionPageId}
-                  onChange={(e) => setNotionPageId(e.target.value)}
-                  placeholder="32-char Notion Page ID"
-                  className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                    Notion Integration Token
+                  </label>
+                  <input
+                    type="password"
+                    value={notionKey}
+                    onChange={(e) => setNotionKey(e.target.value)}
+                    placeholder={
+                      configured.notion
+                        ? "Configured on server (optional override)"
+                        : "secret_... or ntn_..."
+                    }
+                    className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                      Parent Page ID
+                    </label>
+                    <button
+                      type="button"
+                      disabled={discoverBusy}
+                      onClick={() => void runDiscover()}
+                      className="text-[11.5px] font-semibold text-[var(--accent-primary)] hover:underline disabled:opacity-50"
+                    >
+                      {discoverBusy ? "Loading pages..." : "Load my pages"}
+                    </button>
+                  </div>
+                  {discoveredItems.length > 0 && (
+                    <select
+                      aria-label="Choose Notion parent page"
+                      value={notionPageId}
+                      onChange={(e) => setNotionPageId(e.target.value)}
+                      className="mt-1 w-full rounded-[10px] border border-[var(--accent-primary)] bg-white px-2.5 py-1.5 text-[13px] focus:outline-none"
+                    >
+                      {discoveredItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <input
+                    type="text"
+                    value={notionPageId}
+                    onChange={(e) => setNotionPageId(e.target.value)}
+                    placeholder="32-char Notion Page ID (or pick above)"
+                    className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           )}
 
           {provider === "linear" && (
             <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-muted)]">
+                <span>
+                  Paste your Linear Personal API Key and click Load my teams to pick from a dropdown.
+                </span>
+                <a
+                  href="https://linear.app/settings/api"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  <span>Open Linear API Keys</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
@@ -261,14 +375,38 @@ export function IntegrationsModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
-                    Team ID
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                      Team
+                    </label>
+                    <button
+                      type="button"
+                      disabled={discoverBusy}
+                      onClick={() => void runDiscover()}
+                      className="text-[11.5px] font-semibold text-[var(--accent-primary)] hover:underline disabled:opacity-50"
+                    >
+                      {discoverBusy ? "Loading teams..." : "Load my teams"}
+                    </button>
+                  </div>
+                  {discoveredItems.length > 0 && (
+                    <select
+                      aria-label="Choose Linear team"
+                      value={linearTeamId}
+                      onChange={(e) => setLinearTeamId(e.target.value)}
+                      className="mt-1 w-full rounded-[10px] border border-[var(--accent-primary)] bg-white px-2.5 py-1.5 text-[13px] focus:outline-none"
+                    >
+                      {discoveredItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="text"
                     value={linearTeamId}
                     onChange={(e) => setLinearTeamId(e.target.value)}
-                    placeholder="Linear Team UUID"
+                    placeholder="Linear Team UUID (or pick above)"
                     className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                 </div>
@@ -288,21 +426,47 @@ export function IntegrationsModal({
           )}
 
           {provider === "slack" && (
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
-                Slack Incoming Webhook URL
-              </label>
-              <input
-                type="password"
-                value={slackWebhook}
-                onChange={(e) => setSlackWebhook(e.target.value)}
-                placeholder={
-                  configured.slack
-                    ? "Configured on server (optional override)"
-                    : "https://hooks.slack.com/services/..."
-                }
-                className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
-              />
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-muted)]">
+                <span>
+                  Create an Incoming Webhook for any Slack channel and paste its URL below.
+                </span>
+                <a
+                  href="https://api.slack.com/messaging/webhooks"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  <span>Create Slack Webhook</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                    Slack Incoming Webhook URL
+                  </label>
+                  <button
+                    type="button"
+                    disabled={discoverBusy}
+                    onClick={() => void runDiscover()}
+                    className="text-[11.5px] font-semibold text-[var(--accent-primary)] hover:underline disabled:opacity-50"
+                  >
+                    {discoverBusy ? "Checking..." : "Validate webhook"}
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  value={slackWebhook}
+                  onChange={(e) => setSlackWebhook(e.target.value)}
+                  placeholder={
+                    configured.slack
+                      ? "Configured on server (optional override)"
+                      : "https://hooks.slack.com/services/..."
+                  }
+                  className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13px] focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+              </div>
             </div>
           )}
 
@@ -310,25 +474,27 @@ export function IntegrationsModal({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void runExport(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-[13px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] disabled:opacity-50"
+              onClick={() => void runExport(false)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Play className="h-3.5 w-3.5" />
+                <Send className="h-3.5 w-3.5" />
               )}
-              <span>Preview Dry-Run Payload</span>
+              <span>
+                Send to {provider === "notion" ? "Notion" : provider === "linear" ? "Linear" : "Slack"} (Live)
+              </span>
             </button>
 
             <button
               type="button"
               disabled={busy}
-              onClick={() => void runExport(false)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-obsidian)] px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              onClick={() => void runExport(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-[13px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>Export Live</span>
+              <Play className="h-3.5 w-3.5" />
+              <span>Preview JSON Payload (Dry Run)</span>
             </button>
           </div>
         </div>

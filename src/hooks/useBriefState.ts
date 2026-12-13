@@ -40,8 +40,27 @@ import {
 
 export const BRIEFREADY_STORAGE_KEY = "briefready_session_v1";
 export const BRIEFREADY_HISTORY_KEY = "briefready_history_v1";
-export const MAX_SAVED_BRIEFS = 10;
+export const MAX_SAVED_BRIEFS = 30;
 export const MAX_UNDO_STEPS = 30;
+
+export function applyBriefRename(
+  brief: BriefState,
+  projectTitle: string,
+  clientName?: string
+): BriefState {
+  const cleanTitle = projectTitle.trim();
+  const cleanClient = clientName?.trim();
+  const nextTitle = cleanTitle || brief.briefSummary.projectTitle;
+  return {
+    ...brief,
+    clientName: cleanClient || undefined,
+    updatedAt: new Date().toISOString(),
+    briefSummary: {
+      ...brief.briefSummary,
+      projectTitle: nextTitle,
+    },
+  };
+}
 
 export function upsertSavedBrief(
   history: BriefState[],
@@ -845,6 +864,35 @@ export function useBriefState() {
     [state?.id, clearSession]
   );
 
+  const renameSavedBrief = useCallback(
+    (id: string, projectTitle: string, clientName?: string) => {
+      if (!projectTitle.trim() && !clientName?.trim()) return;
+      if (state?.id === id && !isSharedSnapshot) {
+        commitWithHistory((prev) =>
+          applyBriefRename(prev, projectTitle, clientName)
+        );
+        return;
+      }
+      setSavedBriefs((prev) => {
+        const next = prev.map((brief) =>
+          brief.id === id
+            ? applyBriefRename(brief, projectTitle, clientName)
+            : brief
+        );
+        try {
+          window.localStorage.setItem(
+            BRIEFREADY_HISTORY_KEY,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+    },
+    [state?.id, isSharedSnapshot, commitWithHistory]
+  );
+
   const runAudit = useCallback(
     async (rawText: string, domain: ProjectDomain): Promise<boolean> => {
       setIsLoading(true);
@@ -1128,6 +1176,7 @@ export function useBriefState() {
     cloneSnapshotToEditable,
     switchSavedBrief,
     deleteSavedBrief,
+    renameSavedBrief,
     attachSignOffMetadata,
     applySignedClientReceipt,
     updateAuditItem,

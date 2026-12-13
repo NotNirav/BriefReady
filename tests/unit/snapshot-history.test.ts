@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyBriefRename,
   MAX_SAVED_BRIEFS,
   removeSavedBrief,
   upsertSavedBrief,
@@ -104,5 +105,23 @@ describe("Shareable Snapshots, JSON Import/Export & Local History", () => {
 
     history = removeSavedBrief(history, "brief-5");
     expect(history.some((b) => b.id === "brief-5")).toBe(false);
+
+    // Rename & clientName round-trip cleanly through snapshot JSON
+    expect(MAX_SAVED_BRIEFS).toBe(30);
+    const renamed = applyBriefRename(
+      makeState("brief-rename", new Date(2027, 0, 2).toISOString()),
+      "Token Dashboard Redesign",
+      "Acme Robotics"
+    );
+    expect(renamed.briefSummary.projectTitle).toBe("Token Dashboard Redesign");
+    expect(renamed.clientName).toBe("Acme Robotics");
+    const roundTripped = parseImportedBriefJson(serializeBriefJson(renamed));
+    expect(roundTripped.ok).toBe(true);
+    if (roundTripped.ok) {
+      expect(roundTripped.state.clientName).toBe("Acme Robotics");
+      expect(roundTripped.state.briefSummary.projectTitle).toBe(
+        "Token Dashboard Redesign"
+      );
+    }
   });
 });

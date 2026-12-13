@@ -14,16 +14,12 @@ import type {
   RiskLevel,
 } from "../core/schemas";
 
+export type OutreachTone = "friendly" | "direct" | "formal";
+
 const RISK_ORDER: Record<RiskLevel, number> = {
   high: 0,
   medium: 1,
   low: 2,
-};
-
-const RISK_GROUP_LABELS: Record<RiskLevel, string> = {
-  high: "High Priority",
-  medium: "Medium Priority",
-  low: "Low Priority",
 };
 
 const CATEGORY_LABELS: Record<RequirementCategory, string> = {
@@ -59,67 +55,184 @@ export function getOpenQuestions(state: BriefState): AuditItem[] {
     .sort((a, b) => RISK_ORDER[a.riskLevel] - RISK_ORDER[b.riskLevel]);
 }
 
+function isGenericTimelineQuestion(text: string): boolean {
+  return /\b(?:date|deadline|timeline|launch|delivery|kickoff|schedule|first\s+draft|staging)\b/i.test(
+    text
+  );
+}
+
+/**
+ * Deduplicates identical questions and merges redundant same-category timeline
+ * date questions (preferring higher-risk and client-quoted items first).
+ */
+export function deduplicateQuestions(items: AuditItem[]): AuditItem[] {
+  const seenNormalized = new Set<string>();
+  let hasGenericTimelineDateQ = false;
+  const result: AuditItem[] = [];
+
+  for (const item of items) {
+    const q = item.clarifyingQuestion?.trim();
+    if (!q) continue;
+
+    const norm = q.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (seenNormalized.has(norm)) continue;
+
+    if (item.category === "timeline" && isGenericTimelineQuestion(q)) {
+      if (hasGenericTimelineDateQ) continue;
+      hasGenericTimelineDateQ = true;
+    }
+
+    seenNormalized.add(norm);
+    result.push(item);
+  }
+
+  return result;
+}
+
+function contextualizeQuestion(item: AuditItem): string {
+  const q = item.clarifyingQuestion!.trim();
+  const quote = item.quoteSpan?.quote.trim();
+  if (
+    !quote ||
+    quote.length > 36 ||
+    q.toLowerCase().includes(quote.toLowerCase()) ||
+    item.status !== "unclear"
+  ) {
+    return q;
+  }
+  return `Regarding "${quote}" — ${q.charAt(0).toLowerCase()}${q.slice(1)}`;
+}
+
 function getSectionValueWithMarker(value: string): string {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : TO_BE_CONFIRMED;
 }
 
-export function formatEmailQuestions(state: BriefState): string {
-  const open = getOpenQuestions(state);
+export function formatEmailQuestions(
+  state: BriefState,
+  tone: OutreachTone = "friendly"
+): string {
+  const open = deduplicateQuestions(getOpenQuestions(state));
+  const greetingName = state.clientName?.trim();
+  const greeting =
+    tone === "formal"
+      ? greetingName
+        ? `Hello ${greetingName},`
+        : "Hello,"
+      : tone === "direct"
+        ? greetingName
+          ? `Hi ${greetingName},`
+          : "Hi,"
+        : greetingName
+          ? `Hi ${greetingName},`
+          : "Hi there,";
+
   if (open.length === 0) {
     return [
-      "Hi there,",
+      greeting,
       "",
-      `Thanks for sharing the details for "${state.briefSummary.projectTitle}". Everything looks clear and confirmed to move forward!`,
+      `Thanks for sharing the details for "${state.briefSummary.projectTitle}". Everything looks clear and confirmed to move forward.`,
       "",
-      "Best regards,",
+      tone === "direct" ? "Best," : "Best regards,",
     ].join("\n");
   }
 
-  const sections: string[] = [];
+  const blockers = open.filter((item) => item.riskLevel === "high");
+  const secondary = open.filter((item) => item.riskLevel !== "high");
+
+  const lines: string[] = [];
   let runningIndex = 1;
 
-  for (const risk of ["high", "medium", "low"] as const) {
-    const group = open.filter((item) => item.riskLevel === risk);
-    if (group.length === 0) continue;
+  if (blockers.length > 0 && secondary.length > 0) {
+    const primaryHeader =
+      tone === "direct"
+        ? "Need before starting:"
+        : tone === "formal"
+          ? "Key scope clarifications required:"
+          : "First, a few key details to lock scope:";
+    const secondaryHeader =
+      tone === "direct"
+        ? "Also helpful to confirm:"
+        : tone === "formal"
+          ? "Additional details to confirm:"
+          : "Helpful to confirm when you have a minute:";
 
-    sections.push(`${RISK_GROUP_LABELS[risk]}:`);
-    for (const item of group) {
-      sections.push(
-        `${runningIndex}. [${risk.toUpperCase()} PRIORITY] ${item.clarifyingQuestion!.trim()}`
-      );
+    lines.push(primaryHeader);
+    for (const item of blockers) {
+      lines.push(`${runningIndex}. ${contextualizeQuestion(item)}`);
       runningIndex += 1;
     }
-    sections.push("");
+    lines.push("");
+    lines.push(secondaryHeader);
+    for (const item of secondary) {
+      lines.push(`${runningIndex}. ${contextualizeQuestion(item)}`);
+      runningIndex += 1;
+    }
+    lines.push("");
+  } else {
+    for (const item of open) {
+      lines.push(`${runningIndex}. ${contextualizeQuestion(item)}`);
+      runningIndex += 1;
+    }
+    lines.push("");
   }
 
+  const intro =
+    tone === "direct"
+      ? `Here are the open questions for ${state.briefSummary.projectTitle}:`
+      : tone === "formal"
+        ? `Thank you for sharing the details for ${state.briefSummary.projectTitle}. To finalize the project scope and delivery schedule, could you clarify the items below?`
+        : `Thanks for sending over the details for ${state.briefSummary.projectTitle}. Before we lock scope and dates, could you confirm a few quick items?`;
+
+  const closing =
+    tone === "direct"
+      ? "Reply inline and I'll lock the plan."
+      : tone === "formal"
+        ? "Once confirmed, I will update the project brief and share the finalized schedule."
+        : "Once you reply, I'll update the brief and send over the kickoff plan.";
+
   return [
-    "Hi there,",
+    greeting,
     "",
-    `Thanks for sending over the details for ${state.briefSummary.projectTitle}. Before we lock the scope and timeline, could you confirm a few quick items?`,
+    intro,
     "",
-    ...sections,
-    "Once you reply, I'll update the brief and send the final kickoff plan.",
+    ...lines,
+    closing,
     "",
-    "Best regards,",
+    tone === "direct" ? "Thanks," : "Best regards,",
   ].join("\n");
 }
 
-export function formatWhatsAppQuestions(state: BriefState): string {
-  const open = getOpenQuestions(state);
+export function formatWhatsAppQuestions(
+  state: BriefState,
+  tone: OutreachTone = "friendly"
+): string {
+  const open = deduplicateQuestions(getOpenQuestions(state));
   if (open.length === 0) {
-    return `Hey! Everything for *${state.briefSummary.projectTitle}* looks clear — ready to kick off!`;
+    return `Hey! Everything for *${state.briefSummary.projectTitle}* looks clear and ready to kick off.`;
   }
 
-  const bullets = open.map(
-    (item) =>
-      `• [${item.riskLevel.toUpperCase()}] ${item.clarifyingQuestion!.trim()}`
+  const bullets = open.map((item, idx) =>
+    tone === "direct"
+      ? `${idx + 1}. ${contextualizeQuestion(item)}`
+      : `• ${contextualizeQuestion(item)}`
   );
-  return [
-    `Hey! Quick questions before we lock scope for *${state.briefSummary.projectTitle}*:`,
-    ...bullets,
-    "Reply whenever you get a sec and I'll update the brief!",
-  ].join("\n");
+
+  const opener =
+    tone === "formal"
+      ? `Hello, quick clarifications needed for *${state.briefSummary.projectTitle}*:`
+      : tone === "direct"
+        ? `Quick items to confirm for *${state.briefSummary.projectTitle}*:`
+        : `Hey! Quick questions before we lock scope for *${state.briefSummary.projectTitle}*:`;
+
+  const footer =
+    tone === "formal"
+      ? "Please let me know when convenient so I can finalize the brief."
+      : tone === "direct"
+        ? "Let me know on these and we can lock scope."
+        : "Reply whenever you get a sec and I'll update the brief!";
+
+  return [opener, ...bullets, footer].join("\n");
 }
 
 function formatChecklistLine(item: BriefState["checklist"][number]): string {

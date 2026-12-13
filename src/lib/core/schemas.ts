@@ -213,6 +213,7 @@ export type ChangeOrderDraft = z.infer<typeof ChangeOrderDraftSchema>;
 export const BriefStateSchema = z.object({
   id: z.string().min(1),
   domain: ProjectDomainSchema,
+  clientName: z.string().max(120).optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   mode: z.enum(["live", "mock"]).default("live"),

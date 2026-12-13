@@ -5,7 +5,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   Calculator,
+  Check,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   CopyCheck,
   FileText,
   Flame,
@@ -15,13 +18,16 @@ import {
   Link2,
   ListChecks,
   Loader2,
+  Pencil,
   Plus,
   Redo2,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Undo2,
   Upload,
+  User,
   X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -130,6 +136,7 @@ function DashboardStudioInner() {
     cloneSnapshotToEditable,
     switchSavedBrief,
     deleteSavedBrief,
+    renameSavedBrief,
     attachSignOffMetadata,
     applySignedClientReceipt,
     updateAuditItem,
@@ -162,6 +169,13 @@ function DashboardStudioInner() {
   const [selectedChangeOrder, setSelectedChangeOrder] =
     useState<ChangeOrderDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [isRenamingHeader, setIsRenamingHeader] = useState(false);
+  const [draftHeaderTitle, setDraftHeaderTitle] = useState("");
+  const [draftHeaderClient, setDraftHeaderClient] = useState("");
+  const [spotlightOverride, setSpotlightOverride] = useState<{
+    briefId: string;
+    open: boolean;
+  } | null>(null);
   const autoTriggerRef = useRef<string | null>(null);
   const snapshotLoadedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -416,6 +430,16 @@ function DashboardStudioInner() {
       setAuditFilter("all");
       return;
     }
+    if (value.startsWith("saved:")) {
+      const targetId = value.slice("saved:".length);
+      if (switchSavedBrief(targetId)) {
+        if (window.location.hash.startsWith(SNAPSHOT_HASH_PREFIX)) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+        showToast("Switched active brief");
+      }
+      return;
+    }
     const preset = getSamplePresetById(value);
     if (preset) {
       await handleRunPreset(preset);
@@ -459,7 +483,10 @@ function DashboardStudioInner() {
     {
       id: "estimates",
       label: "Estimates",
-      count: estimatePrintSummary?.items.length ?? 0,
+      count:
+        (estimatePrintSummary?.items.length ?? 0) > 0
+          ? estimatePrintSummary!.items.length
+          : undefined,
       icon: <Calculator className="h-4 w-4" aria-hidden="true" />,
     },
   ];
@@ -586,20 +613,37 @@ function DashboardStudioInner() {
               value={state ? activePresetId : "new"}
               disabled={isLoading}
               onChange={(e) => void handleScenarioSelect(e.target.value)}
-              className="h-9 w-[112px] sm:w-[190px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-2.5 sm:px-3 text-[13px] font-medium leading-normal text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+              className="h-9 w-[112px] sm:w-[210px] truncate whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-white px-2.5 sm:px-3 text-[13px] font-medium leading-normal text-[var(--ink-primary)] shadow-[var(--shadow-xs)] transition-[border-color] duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
             >
               {state && activePresetId === "custom" && (
-                <option value="custom">Custom thread</option>
+                <option value="custom">
+                  {state.briefSummary.projectTitle.length > 32
+                    ? `${state.briefSummary.projectTitle.slice(0, 31)}…`
+                    : state.briefSummary.projectTitle}
+                </option>
               )}
               <option value="new">+ New brief</option>
-              {SAMPLE_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {PRESET_SHORT_LABELS[preset.id] ?? preset.label}
+              {savedBriefs.length > 0 && (
+                <optgroup label="Saved briefs">
+                  {savedBriefs.map((saved) => (
+                    <option key={saved.id} value={`saved:${saved.id}`}>
+                      {saved.clientName
+                        ? `${saved.clientName}: ${saved.briefSummary.projectTitle}`
+                        : saved.briefSummary.projectTitle}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Demo scenarios">
+                {SAMPLE_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {PRESET_SHORT_LABELS[preset.id] ?? preset.label}
+                  </option>
+                ))}
+                <option value={STRESS_DEMO_PRESET.id}>
+                  Contradiction Stress
                 </option>
-              ))}
-              <option value={STRESS_DEMO_PRESET.id}>
-                Contradiction Stress
-              </option>
+              </optgroup>
             </select>
 
             {state && (
@@ -928,10 +972,95 @@ function DashboardStudioInner() {
 
               {/* Page Title & Primary Action Row */}
               <div className="flex flex-wrap items-end justify-between gap-4">
-                <div className="space-y-1">
-                  <h1 className="font-display text-[1.75rem] sm:text-[2.15rem] font-semibold tracking-[-0.035em] leading-tight text-[var(--ink-primary)]">
-                    {state.briefSummary.projectTitle}
-                  </h1>
+                <div className="space-y-1.5 min-w-0">
+                  {isRenamingHeader ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        renameSavedBrief(
+                          state.id,
+                          draftHeaderTitle,
+                          draftHeaderClient
+                        );
+                        setIsRenamingHeader(false);
+                        showToast("Updated brief title");
+                      }}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={draftHeaderTitle}
+                        onChange={(e) => setDraftHeaderTitle(e.target.value)}
+                        aria-label="Edit project title"
+                        autoFocus
+                        maxLength={120}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setIsRenamingHeader(false);
+                        }}
+                        className="font-display rounded-[12px] border border-[var(--accent-primary)] bg-white px-3 py-1.5 text-[1.25rem] sm:text-[1.4rem] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={draftHeaderClient}
+                        onChange={(e) => setDraftHeaderClient(e.target.value)}
+                        aria-label="Client name (optional)"
+                        placeholder="Client name (optional)"
+                        maxLength={120}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setIsRenamingHeader(false);
+                        }}
+                        className="rounded-[12px] border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[13.5px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-obsidian)] px-3 py-1.5 text-[12.5px] font-semibold text-white"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Save</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsRenamingHeader(false)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[var(--ink-muted)]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cancel</span>
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1
+                        onClick={() => {
+                          setDraftHeaderTitle(state.briefSummary.projectTitle);
+                          setDraftHeaderClient(state.clientName ?? "");
+                          setIsRenamingHeader(true);
+                        }}
+                        title="Click to rename brief"
+                        className="cursor-pointer font-display text-[1.75rem] sm:text-[2.15rem] font-semibold tracking-[-0.035em] leading-tight text-[var(--ink-primary)] hover:text-[var(--accent-primary)] transition-colors"
+                      >
+                        {state.briefSummary.projectTitle}
+                      </h1>
+                      {state.clientName && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-0.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+                          <User className="h-3 w-3 text-[var(--ink-muted)]" aria-hidden="true" />
+                          <span>{state.clientName}</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftHeaderTitle(state.briefSummary.projectTitle);
+                          setDraftHeaderClient(state.clientName ?? "");
+                          setIsRenamingHeader(true);
+                        }}
+                        aria-label="Rename brief or set client name"
+                        title="Rename brief or set client name"
+                        className="rounded-full p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-white hover:text-[var(--ink-primary)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                   <p className="text-[14px] text-[var(--ink-muted)] tabular-nums">
                     {DOMAIN_LABELS[state.domain]} · {state.messages.length}{" "}
                     {state.messages.length === 1 ? "message" : "messages"} ·{" "}
@@ -994,6 +1123,7 @@ function DashboardStudioInner() {
 
                   <ExportToolbar
                     state={state}
+                    omitModalShortcuts
                     onOpenSignOffModal={() => setSignOffModalOpen(true)}
                     onOpenIntegrationsModal={() =>
                       setIntegrationsModalOpen(true)
@@ -1045,24 +1175,72 @@ function DashboardStudioInner() {
                 onOpenGrillMode={() => setGrillModeOpen(true)}
               />
 
-              {/* OrbitBridge-Inspired Middle Spotlight Row */}
-              <JudgeSpotlightRow
-                state={state}
-                highlightedSpan={highlightedSpan}
-                isReconciling={isReconciling}
-                onHighlightQuote={highlightQuote}
-                onOpenGrillMode={() => setGrillModeOpen(true)}
-                onSimulateReply={(replyText) => {
-                  void reconcileReply(replyText).then((summary) => {
-                    if (summary) {
-                      showToast(
-                        `Reply reconciled: ${summary.resolvedCount} gaps resolved`
-                      );
-                    }
-                  });
-                }}
-                onJumpTab={setActiveTab}
-              />
+              {/* Collapsible Middle Spotlight Row (compact on custom threads so audit cards sit above the fold) */}
+              {(() => {
+                const isSpotlightOpen =
+                  spotlightOverride?.briefId === state.id
+                    ? spotlightOverride.open
+                    : activePresetId !== "custom";
+                const unclearCount = state.auditItems.filter(
+                  (i) => !i.dismissed && i.status === "unclear" && Boolean(i.quoteSpan)
+                ).length;
+
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[var(--border-subtle)] bg-white/80 px-4 py-2">
+                      <div className="flex items-center gap-2 text-[13px] text-[var(--ink-secondary)]">
+                        <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                        <span className="font-semibold text-[var(--ink-primary)]">
+                          Traps spotlight &amp; coverage matrix
+                        </span>
+                        <span className="text-[var(--ink-muted)] tabular-nums">
+                          · {unclearCount} {unclearCount === 1 ? "trap" : "traps"} highlighted
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightOverride({
+                            briefId: state.id,
+                            open: !isSpotlightOpen,
+                          })
+                        }
+                        aria-expanded={isSpotlightOpen}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)]"
+                      >
+                        <span>
+                          {isSpotlightOpen ? "Hide spotlight" : "Show spotlight"}
+                        </span>
+                        {isSpotlightOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+
+                    {isSpotlightOpen && (
+                      <JudgeSpotlightRow
+                        state={state}
+                        highlightedSpan={highlightedSpan}
+                        isReconciling={isReconciling}
+                        onHighlightQuote={highlightQuote}
+                        onOpenGrillMode={() => setGrillModeOpen(true)}
+                        onSimulateReply={(replyText) => {
+                          void reconcileReply(replyText).then((summary) => {
+                            if (summary) {
+                              showToast(
+                                `Reply reconciled: ${summary.resolvedCount} gaps resolved`
+                              );
+                            }
+                          });
+                        }}
+                        onJumpTab={setActiveTab}
+                      />
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Deterministic Contradiction & Scope-Tension Banner */}
               <ContradictionsBanner
@@ -1430,6 +1608,10 @@ function DashboardStudioInner() {
             }
             showToast("Switched active client brief");
           }
+        }}
+        onRenameBrief={(id, title, client) => {
+          renameSavedBrief(id, title, client);
+          showToast("Updated brief title");
         }}
         onDeleteBrief={deleteSavedBrief}
         onTriggerImport={() => {

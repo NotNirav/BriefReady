@@ -109,4 +109,26 @@ describe("Vague Lexicon Scanner (src/lib/vagueLexicon.ts)", () => {
     expect(msg1New[0].quoteSpan?.messageIndex).toBe(1);
     expect(msg1New[0].quoteSpan?.quote).toBe("modern");
   });
+
+  it("catches subjective phrases (beautiful, happy, some buttons) and misspelled traps (sooon, s00n, beautifull) without false positives", () => {
+    const rawText =
+      "Make a very beautifull website sooon and s00n that makes us happy with 25 blue tokens and some buttons.";
+    const detected = scanVagueTerms(rawText, 0, []);
+    const quotes = detected.map((d) => d.quoteSpan?.quote);
+
+    expect(quotes).toContain("beautifull");
+    expect(quotes).toContain("sooon");
+    expect(quotes).toContain("makes us happy");
+    expect(quotes).toContain("some buttons");
+    for (const item of detected) {
+      expect(item.quoteSpan!.verified).toBe(true);
+      expect(
+        rawText.slice(item.quoteSpan!.start, item.quoteSpan!.end)
+      ).toBe(item.quoteSpan!.quote);
+    }
+
+    // Real word "son" or "quick one" should NOT trigger false positives
+    const benignText = "Quick question for my son about 25 blue tokens.";
+    expect(scanVagueTerms(benignText, 0, [])).toHaveLength(0);
+  });
 });

@@ -184,26 +184,59 @@ describe("Exporters (src/lib/exporters.ts)", () => {
     expect(open.some((q) => q.id === "a-dismissed-high")).toBe(false);
   });
 
-  it("formats risk-grouped Email questions and handles zero open questions gracefully", () => {
+  it("formats natural, deduplicated Email questions without robotic priority tags and supports tones", () => {
     const state = buildFixtureState();
     const email = formatEmailQuestions(state);
 
     expect(email).toContain("Hi there,");
     expect(email).toContain("Artisan Bakery Website Brief");
-    expect(email).toContain("High Priority:");
-    expect(email).toContain("Medium Priority:");
-    expect(email).toContain("Low Priority:");
+    expect(email).toContain("First, a few key details to lock scope:");
+    expect(email).toContain("Helpful to confirm when you have a minute:");
+    expect(email).toContain("1. What exact calendar date do you want to launch?");
     expect(email).toContain(
-      "1. [HIGH PRIORITY] What exact calendar date do you want to launch?"
+      "2. Will we deploy to Vercel or existing hosting?"
     );
-    expect(email).toContain(
-      "2. [MEDIUM PRIORITY] Will we deploy to Vercel or existing hosting?"
-    );
-    expect(email).toContain(
-      "3. [LOW PRIORITY] Is the blog required for v1 or Phase 2?"
-    );
+    expect(email).toContain("3. Is the blog required for v1 or Phase 2?");
+    expect(email).not.toMatch(/\[(HIGH|MEDIUM|LOW)(?:\s+PRIORITY)?\]/i);
     expect(email).not.toContain("Should this dismissed question appear?");
     expect(email).toContain("Best regards,");
+
+    const directEmail = formatEmailQuestions(
+      buildFixtureState({ clientName: "Maya" }),
+      "direct"
+    );
+    expect(directEmail).toContain("Hi Maya,");
+    expect(directEmail).toContain("Need before starting:");
+
+    const formalEmail = formatEmailQuestions(state, "formal");
+    expect(formalEmail).toContain("Hello,");
+    expect(formalEmail).toContain("Key scope clarifications required:");
+
+    // Deduplicate redundant timeline date questions
+    const dupState = buildFixtureState({
+      auditItems: [
+        ...state.auditItems,
+        {
+          id: "dup-timeline",
+          category: "timeline",
+          title: "Launch Schedule",
+          detail: "soon",
+          status: "unclear",
+          provenance: "to_be_confirmed",
+          riskLevel: "high",
+          riskRationale: "Vague timeline.",
+          quoteSpan: null,
+          clarifyingQuestion:
+            "What exact calendar date do you need the first draft and final delivery by?",
+          quickOptions: [],
+          freelancerNote: null,
+          dismissed: false,
+        },
+      ],
+    });
+    const dedupedEmail = formatEmailQuestions(dupState);
+    expect(dedupedEmail).toContain("1. What exact calendar date do you want to launch?");
+    expect(dedupedEmail).not.toContain("first draft and final delivery");
 
     const allClearState = buildFixtureState({
       auditItems: [state.auditItems[0]],
@@ -213,18 +246,22 @@ describe("Exporters (src/lib/exporters.ts)", () => {
     expect(clearEmail).toContain("clear and confirmed");
   });
 
-  it("formats punchy WhatsApp questions ordered by risk and handles empty state", () => {
+  it("formats clean WhatsApp questions ordered by risk without bracketed tags", () => {
     const state = buildFixtureState();
     const wa = formatWhatsAppQuestions(state);
 
     expect(wa).toContain("*Artisan Bakery Website Brief*");
-    const highIdx = wa.indexOf("• [HIGH] What exact calendar date");
-    const medIdx = wa.indexOf("• [MEDIUM] Will we deploy");
-    const lowIdx = wa.indexOf("• [LOW] Is the blog required");
+    expect(wa).not.toMatch(/\[(HIGH|MEDIUM|LOW)\]/i);
+    const highIdx = wa.indexOf("• What exact calendar date");
+    const medIdx = wa.indexOf("• Will we deploy");
+    const lowIdx = wa.indexOf("• Is the blog required");
     expect(highIdx).toBeGreaterThan(-1);
     expect(medIdx).toBeGreaterThan(highIdx);
     expect(lowIdx).toBeGreaterThan(medIdx);
     expect(wa).not.toContain("Should this dismissed question appear?");
+
+    const directWa = formatWhatsAppQuestions(state, "direct");
+    expect(directWa).toContain("1. What exact calendar date");
 
     const allClearState = buildFixtureState({
       auditItems: [state.auditItems[0]],

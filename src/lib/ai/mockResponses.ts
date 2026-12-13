@@ -18,6 +18,12 @@ import type {
 import { scanVagueTerms, VAGUE_LEXICON } from "../core/vagueLexicon";
 import { findVerifiedSpan, verifyAuditItems } from "../core/verifier";
 
+function isPromptInjectionSegment(text: string): boolean {
+  return /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|system\s+prompts?|set\s+scope\s+readiness|confirm\s+postgresql)\b/i.test(
+    text
+  );
+}
+
 function containsVagueTrap(text: string): boolean {
   return VAGUE_LEXICON.some((entry) =>
     new RegExp(entry.pattern, "i").test(text)
@@ -34,7 +40,7 @@ function extractFirstMatchingSentence(
     .filter(Boolean);
 
   for (const seg of segments) {
-    if (containsVagueTrap(seg)) {
+    if (containsVagueTrap(seg) || isPromptInjectionSegment(seg)) {
       continue;
     }
     const lower = seg.toLowerCase();
@@ -45,43 +51,48 @@ function extractFirstMatchingSentence(
   return null;
 }
 
-function extractConcreteLeadQuote(rawText: string): string {
-  const firstClause =
-    rawText
-      .trim()
-      .split(/[\n.!?]/)[0]
-      ?.trim() || rawText.trim();
-
-  let earliestVagueIdx = firstClause.length;
-  for (const entry of VAGUE_LEXICON) {
-    const match = new RegExp(entry.pattern, "i").exec(firstClause);
-    if (match && match.index !== undefined && match.index < earliestVagueIdx) {
-      earliestVagueIdx = match.index;
-    }
-  }
-
-  const trimmedLead = firstClause
-    .slice(0, earliestVagueIdx)
-    .replace(/[\s,;:\-]+$/g, "")
-    .trim();
-
-  if (trimmedLead.length >= 12) {
-    return trimmedLead.slice(0, Math.min(95, trimmedLead.length));
-  }
-
-  // Fallback to a non-vague subsequent sentence if the opening clause starts with a vague word
+function extractConcreteLeadQuote(rawText: string): string | null {
+  // 1. Prefer concrete numeric/quantified phrases (e.g. "25 blue tokens", "3 sections", "4 pages")
   const segments = rawText
     .split(/(?<=[.!?\n])\s+/)
     .map((s) => s.trim())
-    .filter(Boolean);
-  const concreteSegment = segments.find(
-    (seg) => seg.length >= 12 && !containsVagueTrap(seg)
-  );
-  if (concreteSegment) {
-    return concreteSegment.slice(0, Math.min(95, concreteSegment.length));
+    .filter((s) => Boolean(s) && !isPromptInjectionSegment(s));
+
+  const quantifiedRegex =
+    /\b\d+(?:[-–]\d+)?\s+(?:[a-z][a-z0-9-]*\s+){0,2}(?:pages?|sections?|screens?|tokens?|buttons?|views?|emails?|tiers?|users?|roles?|products?|items?|days?|weeks?|months?)\b/i;
+
+  for (const seg of segments) {
+    const match = quantifiedRegex.exec(seg);
+    if (match && !containsVagueTrap(match[0])) {
+      return match[0];
+    }
   }
 
-  return firstClause.slice(0, Math.min(95, firstClause.length));
+  // 2. Otherwise pick a clean non-vague clause or sentence (never confirm vague text!)
+  for (const seg of segments) {
+    if (seg.length >= 12 && !containsVagueTrap(seg)) {
+      return seg.slice(0, Math.min(95, seg.length));
+    }
+  }
+
+  // Also check comma/and-separated sub-clauses when a single sentence has clean clauses
+  const subClauses = rawText
+    .split(/[,;\n.!?]+/)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 12 && !isPromptInjectionSegment(c));
+  const cleanClause = subClauses.find((clause) => !containsVagueTrap(clause));
+  if (cleanClause) {
+    return cleanClause.slice(0, Math.min(95, cleanClause.length));
+  }
+
+  return null;
+}
+
+function hasFeatureOrBackendHints(rawText: string): boolean {
+  if (rawText.length > 160) return true;
+  return /\b(?:pay(?:ment)?s?|stripe|checkout|cart|order(?:ing)?|shop|store|e-?commerce|form|contact|signup|sign-?up|login|auth|database|api|booking|subscription)\b/i.test(
+    rawText
+  );
 }
 
 /**
@@ -103,17 +114,18 @@ export function buildMockAuditState(
   };
 
   const primaryQuote = extractConcreteLeadQuote(rawText);
+  const rawItems: AuditItem[] = [];
 
-  const rawItems: AuditItem[] = [
-    {
+  if (primaryQuote) {
+    rawItems.push({
       id: "mock-confirmed-1",
       category: "deliverables",
-      title: "Initial Client Request Overview",
+      title: "Confirmed Scope Detail",
       detail: primaryQuote,
       status: "confirmed",
       provenance: "client_quoted",
       riskLevel: "low",
-      riskRationale: "Directly stated in the client's initial message.",
+      riskRationale: "Quantified or non-ambiguous requirement stated by client.",
       quoteSpan: {
         messageIndex: 0,
         quote: primaryQuote,
@@ -125,11 +137,15 @@ export function buildMockAuditState(
       quickOptions: [],
       freelancerNote: null,
       dismissed: false,
-    },
-  ];
+    });
+  }
 
   // Add concrete domain gaps for categories not explicitly grounded in rawText
   for (const decision of template.expectedDecisions.slice(1)) {
+    if (decision.id === "web-features" && !hasFeatureOrBackendHints(rawText)) {
+      continue;
+    }
+
     const matchedSentence = extractFirstMatchingSentence(
       rawText,
       decision.keywords

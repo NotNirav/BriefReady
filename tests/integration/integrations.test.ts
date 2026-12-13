@@ -3,6 +3,7 @@ import {
   GET as integrationStatusGet,
   POST as integrationExportPost,
 } from "@/app/api/integrations/export/route";
+import { POST as integrationDiscoverPost } from "@/app/api/integrations/discover/route";
 import { POST as createSignOffPost } from "@/app/api/signoff/route";
 import {
   GET as getSignOffByToken,
@@ -198,5 +199,46 @@ describe("Sign-Off API Lifecycle & Workspace Integrations (Notion, Linear, Slack
       validHook,
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("validates Slack webhook URLs and rejects missing credentials on POST /api/integrations/discover", async () => {
+    const invalidSlack = await integrationDiscoverPost(
+      new Request("http://localhost/api/integrations/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "slack",
+          webhookUrl: "https://evil.example.com/hook",
+        }),
+      })
+    );
+    expect(invalidSlack.status).toBe(400);
+
+    const validSlack = await integrationDiscoverPost(
+      new Request("http://localhost/api/integrations/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "slack",
+          webhookUrl: "https://hooks.slack.com/services/T000/B000/XXXX",
+        }),
+      })
+    );
+    expect(validSlack.status).toBe(200);
+    const validSlackData = (await validSlack.json()) as {
+      ok: boolean;
+      items: Array<{ id: string }>;
+    };
+    expect(validSlackData.ok).toBe(true);
+    expect(validSlackData.items).toHaveLength(1);
+
+    const missingNotion = await integrationDiscoverPost(
+      new Request("http://localhost/api/integrations/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "notion", apiKey: "" }),
+      })
+    );
+    expect(missingNotion.status).toBe(400);
   });
 });

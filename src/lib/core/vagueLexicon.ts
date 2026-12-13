@@ -252,6 +252,122 @@ export const VAGUE_LEXICON: VagueTermEntry[] = [
       "Confirm hard calendar deadline",
     ],
   },
+  {
+    termKey: "beautiful",
+    label: "Subjective Visual Goal ('beautiful')",
+    pattern: "\\bbeau+t[iy]?fu+l+\\b|\\bbeutiful+\\b",
+    category: "constraints",
+    riskLevel: "medium",
+    riskRationale:
+      'What looks "beautiful" is subjective and often triggers visual rework without concrete style references.',
+    clarifyingQuestion:
+      'What 2-3 example websites or visual direction (colors, typography, mood) define "beautiful" for you?',
+    quickOptions: [
+      "Share 2-3 reference websites",
+      "Match existing brand guidelines",
+      "Minimalist high-contrast layout",
+    ],
+  },
+  {
+    termKey: "happy",
+    label: "Subjective Success Metric ('happy')",
+    pattern:
+      "\\bmakes?\\s+(?:us|me|everyone|clients?|users?)\\s+happy\\b|\\bhappy\\b",
+    category: "definition_of_done",
+    riskLevel: "medium",
+    riskRationale:
+      'Client satisfaction without measurable acceptance checks makes final sign-off ambiguous.',
+    clarifyingQuestion:
+      "What concrete outcomes, features, or review checks will confirm the project is ready for final sign-off?",
+    quickOptions: [
+      "All requested pages live + mobile QA passed",
+      "Up to 2 structured revision rounds",
+      "Checklist walkthrough on staging link",
+    ],
+  },
+  {
+    termKey: "some-unquantified",
+    label: "Unquantified Scope ('some ...')",
+    pattern:
+      "\\bsome\\s+(?:buttons?|features?|pages?|sections?|animations?|icons?|screens?|forms?|changes?|tweaks?|stuff|things?)\\b",
+    category: "features",
+    riskLevel: "high",
+    riskRationale:
+      '"Some ..." leaves exact component count and interactive behavior undefined.',
+    clarifyingQuestion:
+      "How many items are needed, and what specific action should each button or interactive element perform?",
+    quickOptions: [
+      "List exact buttons and their click actions",
+      "Static navigation links only",
+      "Confirm exact section/feature count",
+    ],
+  },
+  {
+    termKey: "a-few",
+    label: "Unquantified Count ('a few ...')",
+    pattern:
+      "\\ba\\s+few\\s+(?:buttons?|features?|pages?|sections?|screens?|tweaks?|changes?)\\b",
+    category: "features",
+    riskLevel: "medium",
+    riskRationale:
+      '"A few" hides the exact item count and scope boundary.',
+    clarifyingQuestion:
+      "Could you share the exact count and list of items you have in mind?",
+    quickOptions: [
+      "2-3 items with defined actions",
+      "4-5 items on main screen",
+      "Lock exact list before kickoff",
+    ],
+  },
+  {
+    termKey: "cool",
+    label: "Subjective Direction ('cool' / 'stunning')",
+    pattern:
+      "\\b(?:cool|awesome|amazing|stunning|gorgeous|pretty|sleek)\\b",
+    category: "constraints",
+    riskLevel: "medium",
+    riskRationale:
+      "Subjective style adjectives need concrete design references or component behavior.",
+    clarifyingQuestion:
+      "Are there 1-2 live examples showing the exact look or interaction feel you have in mind?",
+    quickOptions: [
+      "Share 1-2 reference links",
+      "Focus on crisp typography & clean layout",
+      "Include subtle hover transitions only",
+    ],
+  },
+  {
+    termKey: "quick",
+    label: "Unquantified Timeline ('quick')",
+    pattern: "\\bqu+i+c?k\\b(?!\\s+(?:one|question|note|update|chat|call)\\b)",
+    category: "timeline",
+    riskLevel: "high",
+    riskRationale:
+      '"Quick" implies urgency without establishing an actual kickoff or launch date.',
+    clarifyingQuestion:
+      'What exact target calendar date do you need for the first preview and final launch?',
+    quickOptions: [
+      "Within 7-10 days",
+      "Within 2-3 weeks",
+      "Specific fixed launch date",
+    ],
+  },
+  {
+    termKey: "affordable",
+    label: "Unquantified Budget ('affordable' / 'reasonable')",
+    pattern: "\\b(?:affordable|cheap|budget-friendly|reasonable)\\b",
+    category: "constraints",
+    riskLevel: "high",
+    riskRationale:
+      "Budget adjectives vary wildly across clients and must be pinned to a real range before scoping.",
+    clarifyingQuestion:
+      "What target budget range are you comfortable investing for this initial release?",
+    quickOptions: [
+      "Under $1,000 MVP scope",
+      "$1,000 - $3,000 range",
+      "Share fixed maximum cap",
+    ],
+  },
 ];
 
 function spansOverlap(
@@ -263,10 +379,55 @@ function spansOverlap(
   return aStart < bEnd && bStart < aEnd;
 }
 
+const TYPO_CANONICAL_MAP: Record<string, string> = {
+  soon: "soon",
+  son: "soon", // reached from "sooon" via single-char collapse (guard skips literal "son")
+  asap: "asap",
+  fast: "fast",
+  fas: "fast",
+  clean: "clean",
+  clen: "clean",
+  tight: "tight",
+  tite: "tight",
+  nice: "nice",
+  simple: "simple",
+  simpel: "simple",
+  simpl: "simple",
+  modern: "modern",
+  mdern: "modern",
+  modrn: "modern",
+  quik: "quick",
+  quick: "quick",
+  quikly: "quickly",
+  quickly: "quickly",
+  beutiful: "beautiful",
+  beautful: "beautiful",
+  beautifull: "beautiful",
+  beautiful: "beautiful",
+  happy: "happy",
+  hapy: "happy",
+};
+
+function resolveTypoTermKey(token: string): string | null {
+  const lower = token.toLowerCase();
+  if (lower.length < 3 || lower === "son") return null;
+
+  const leetNormalized = lower.replace(/0/g, "o").replace(/1/g, "l");
+  const collapsedDouble = leetNormalized.replace(/(.)\1{2,}/g, "$1$1");
+  const collapsedSingle = leetNormalized.replace(/(.)\1+/g, "$1");
+
+  return (
+    TYPO_CANONICAL_MAP[collapsedDouble] ??
+    TYPO_CANONICAL_MAP[collapsedSingle] ??
+    null
+  );
+}
+
 /**
- * Scans `rawText` for curated subjective/unquantified trap words and produces
- * guaranteed `unclear` AuditItems with exact verified `[start, end]` offsets,
- * skipping matches already covered by `existingItems` on the same `messageIndex`.
+ * Scans `rawText` for curated subjective/unquantified trap words (including common
+ * misspellings/repeated-letter variants) and produces guaranteed `unclear` AuditItems
+ * with exact verified `[start, end]` offsets, skipping matches already covered by
+ * `existingItems` on the same `messageIndex`.
  */
 export function scanVagueTerms(
   rawText: string,
@@ -282,36 +443,26 @@ export function scanVagueTerms(
   const sameMessageQuotesLower = sameMessageSpans.map((s) => s.quote.toLowerCase());
   const flaggedTermKeys = new Set<string>();
   const addedItems: AuditItem[] = [];
+  const entriesByKey = new Map(VAGUE_LEXICON.map((entry) => [entry.termKey, entry]));
 
-  for (const entry of VAGUE_LEXICON) {
-    if (flaggedTermKeys.has(entry.termKey)) continue;
-
-    const regex = new RegExp(entry.pattern, "gi");
-    const match = regex.exec(rawText);
-    if (!match || match.index === undefined) continue;
-
-    const start = match.index;
-    const end = start + match[0].length;
+  const pushDetectedItem = (
+    entry: VagueTermEntry,
+    start: number,
+    end: number
+  ): boolean => {
     const exactQuote = rawText.slice(start, end);
+    const overlapsExistingSpan =
+      sameMessageSpans.some((span) =>
+        spansOverlap(start, end, span.start, span.end)
+      ) ||
+      addedItems.some(
+        (item) =>
+          item.quoteSpan &&
+          spansOverlap(start, end, item.quoteSpan.start, item.quoteSpan.end)
+      );
 
-    const overlapsExistingSpan = sameMessageSpans.some((span) =>
-      spansOverlap(start, end, span.start, span.end)
-    );
-    const alreadyQuotedSameTerm = sameMessageQuotesLower.some((q) => {
-      const checkRe = new RegExp(entry.pattern, "i");
-      return checkRe.test(q);
-    });
-
-    const alreadyUnclearOnSameTerm = existingItems.some(
-      (item) =>
-        item.quoteSpan?.messageIndex === messageIndex &&
-        item.status === "unclear" &&
-        new RegExp(entry.pattern, "i").test(item.quoteSpan.quote)
-    );
-
-    if (overlapsExistingSpan || alreadyQuotedSameTerm || alreadyUnclearOnSameTerm) {
-      flaggedTermKeys.add(entry.termKey);
-      continue;
+    if (overlapsExistingSpan) {
+      return false;
     }
 
     flaggedTermKeys.add(entry.termKey);
@@ -336,6 +487,70 @@ export function scanVagueTerms(
       freelancerNote: null,
       dismissed: false,
     });
+    return true;
+  };
+
+  for (const entry of VAGUE_LEXICON) {
+    if (flaggedTermKeys.has(entry.termKey)) continue;
+
+    const regex = new RegExp(entry.pattern, "gi");
+    const match = regex.exec(rawText);
+    if (!match || match.index === undefined) continue;
+
+    const start = match.index;
+    const end = start + match[0].length;
+
+    const alreadyQuotedSameTerm = sameMessageQuotesLower.some((q) =>
+      new RegExp(entry.pattern, "i").test(q)
+    );
+    const alreadyUnclearOnSameTerm = existingItems.some(
+      (item) =>
+        item.quoteSpan?.messageIndex === messageIndex &&
+        item.status === "unclear" &&
+        new RegExp(entry.pattern, "i").test(item.quoteSpan.quote)
+    );
+
+    if (alreadyQuotedSameTerm || alreadyUnclearOnSameTerm) {
+      flaggedTermKeys.add(entry.termKey);
+      continue;
+    }
+
+    if (!pushDetectedItem(entry, start, end)) {
+      flaggedTermKeys.add(entry.termKey);
+    }
+  }
+
+  // Second pass: catch misspelled or elongated single-word traps (e.g. "sooon", "s00n", "beutiful")
+  const tokenRegex = /\b[A-Za-z0-9]{3,24}\b/g;
+  let tokenMatch: RegExpExecArray | null;
+  while ((tokenMatch = tokenRegex.exec(rawText)) !== null) {
+    const word = tokenMatch[0];
+    const start = tokenMatch.index;
+    const end = start + word.length;
+    const matchedKey = resolveTypoTermKey(word);
+    if (!matchedKey || flaggedTermKeys.has(matchedKey)) continue;
+
+    const entry = entriesByKey.get(matchedKey);
+    if (!entry) continue;
+
+    if (
+      matchedKey === "quick" &&
+      /^qu+i+c?k\s+(?:one|question|note|update|chat|call)\b/i.test(
+        rawText.slice(start)
+      )
+    ) {
+      continue;
+    }
+
+    const alreadyCoveredInExisting = sameMessageQuotesLower.some((q) =>
+      q.includes(word.toLowerCase())
+    );
+    if (alreadyCoveredInExisting) {
+      flaggedTermKeys.add(entry.termKey);
+      continue;
+    }
+
+    pushDetectedItem(entry, start, end);
   }
 
   return addedItems;
