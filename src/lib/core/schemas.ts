@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { anchorsFit, MediaMetadataSchema, QuoteMediaAnchorSchema } from "./mediaContracts";
+export { MediaAnchorSchema, MediaMetadataSchema, type MediaAnchor, type MediaMetadata } from "./mediaContracts";
 
 export const ProjectDomainSchema = z.enum([
   "general",
@@ -43,6 +45,7 @@ export const QuoteSpanSchema = z
     start: z.number().int().min(0),
     end: z.number().int().min(0),
     verified: z.boolean(),
+    mediaAnchor: QuoteMediaAnchorSchema.optional(),
   })
   .refine((span) => span.end >= span.start, {
     message: "QuoteSpan end offset must be >= start offset.",
@@ -55,7 +58,8 @@ export const ClientMessageSchema = z.object({
   label: z.string().min(1),
   rawText: z.string().min(1),
   timestamp: z.string().min(1),
-});
+  mediaMetadata: MediaMetadataSchema.optional(),
+}).refine(m => anchorsFit(m.rawText, m.mediaMetadata), "Invalid source offsets.");
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 export const AuditItemSchema = z.object({
@@ -264,7 +268,8 @@ export const AuditRequestSchema = z.object({
       message: "Client message exceeds maximum length of 20,000 characters.",
     }),
   domain: ProjectDomainSchema.default("general"),
-});
+  mediaMetadata: MediaMetadataSchema.optional(),
+}).refine(m => anchorsFit(m.rawText, m.mediaMetadata), "Invalid source offsets.");
 export type AuditRequest = z.infer<typeof AuditRequestSchema>;
 
 export const ReconcileRequestSchema = z.object({
@@ -277,7 +282,8 @@ export const ReconcileRequestSchema = z.object({
     .refine((s) => s.length <= 20000, {
       message: "Client reply exceeds maximum length of 20,000 characters.",
     }),
-});
+  mediaMetadata: MediaMetadataSchema.optional(),
+}).refine(m => anchorsFit(m.replyText, m.mediaMetadata), "Invalid source offsets.");
 export type ReconcileRequest = z.infer<typeof ReconcileRequestSchema>;
 
 export const ReconciliationSummarySchema = z.object({

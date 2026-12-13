@@ -16,11 +16,12 @@
 - **Interactive Client Sign-Off Portal (`/review/[token]`) & Workspace Sync:** Generates client-safe review links (stripping private `freelancerNote` fields) with SHA-256 scope digests and syncs approved briefs and checklists to Notion, Linear, and Slack via `POST /api/integrations/export`.
 
 ## Application Routes & Endpoints
+- `POST /api/ingest` extracts text from one multipart `file` (audio, image or PDF up to 4,000,000 bytes) and returns source locations, warnings and optional visual observations. Mock mode uses labeled samples.
 - `/` (`src/app/page.tsx`, `src/components/landing/LandingPage.tsx`): Product overview, interactive feature showcase, preset cards, and direct message composer.
 - `/dashboard` (`src/app/dashboard/page.tsx`): Split-pane Bento Studio workspace with locked Client Messages (`SourcePanel`), Contradictions Banner, Judge Spotlight Row, Readiness Meter, Audit List, `/grill-me` Triage Modal, Sign-Off Modal, Integrations Modal, Draft Brief Editor, Deliverables Checklist, Client Questions Panel, Saved Briefs Drawer, Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Export Toolbar.
 - `/review/[token]` (`src/app/review/[token]/page.tsx`): Interactive Client Scope Review & Sign-Off Portal where clients answer open questions and stamp a SHA-256 scope approval.
-- `POST /api/audit` (`src/app/api/audit/route.ts`): Validates `{ rawText, domain }` (max 20,000 chars, 100 KB payload cap), runs Gemini (`gemini-3.5-flash-lite` default with `gemini-3.5-flash` fallback and 1-retry repair pass) or deterministic mock mode (`USE_MOCK_AI=true`), then runs Zod + `verifyAuditItems` + `scanVagueTerms` + `detectContradictions` + `calculateReadiness`.
-- `POST /api/reconcile` (`src/app/api/reconcile/route.ts`): Reconciles `{ currentState, replyText }`, verifies resolution quotes strictly against the new `Client Reply #N` message index, flags new vague terms and cross-message contradictions, unblocks checklist items, and recalculates readiness.
+- `POST /api/audit` (`src/app/api/audit/route.ts`): Validates `{ rawText, domain, mediaMetadata? }` (max 20,000 chars, 100 KB payload cap), runs Gemini (`gemini-3.5-flash-lite` default with `gemini-3.5-flash` fallback and 1-retry repair pass) or deterministic mock mode (`USE_MOCK_AI=true`), then runs Zod + `verifyAuditItems` + `scanVagueTerms` + `detectContradictions` + `calculateReadiness`.
+- `POST /api/reconcile` (`src/app/api/reconcile/route.ts`): Reconciles `{ currentState, replyText, mediaMetadata? }`, verifies resolution quotes strictly against the new `Client Reply #N` message index, flags new vague terms and cross-message contradictions, unblocks checklist items, and recalculates readiness.
 - `POST /api/signoff` & `GET/POST /api/signoff/[token]`: Creates sanitized 7-day TTL client review links (`#payload=` portable fallback included) and records signed client answers and receipts (`#signoff-receipt=`).
 - `GET/POST /api/integrations/export`: Dry-run previews and live exports to Notion (`api.notion.com`), Linear (`api.linear.app`), and Slack (`hooks.slack.com/services/` strictly allowlisted).
 
@@ -47,6 +48,6 @@
 - [tests/unit/](tests/unit/), [tests/integration/](tests/integration/), [tests/security/](tests/security/): Automated Vitest suites covering verifier guardrails, vague lexicon, contradictions, readiness, exporters, snapshots/history, sign-off/integrations, security headers, and backend/frontend demos (`npm test`).
 
 ## Round 3 Roadmap
-1. **Multimodal Voice Note, Screenshot & PDF Ingestion:** Accept client voice notes, UI screenshots, and PDF specs via Gemini multimodal parsing with timestamp/page-anchored provenance spans.
+1. **Multimodal Voice Note, Screenshot & PDF Ingestion:** Implemented for client voice notes, UI screenshots, and PDF specs via Gemini multimodal parsing with timestamp/page-anchored provenance spans.
 2. **Automated Scope-to-Estimate & Diffed Change-Order Generator:** Generate milestone effort/cost ranges from confirmed deliverables and auto-draft Change Order addenda when follow-up client replies expand locked scope.
 3. **Interactive Client Sign-Off Links & Workspace Integrations:** Shipped! Client review portal (`/review/[token]`) with SHA-256 scope seal plus Notion, Linear, and Slack sync.

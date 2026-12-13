@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import nextConfig, { SECURITY_HEADERS } from "../../next.config";
 import { POST as auditPost } from "@/app/api/audit/route";
+import { POST as ingestPost } from "@/app/api/ingest/route";
+import { MAX_INGEST_BYTES } from "@/lib/core/mediaContracts";
 import { POST as integrationExportPost } from "@/app/api/integrations/export/route";
 import { POST as reconcilePost } from "@/app/api/reconcile/route";
 import { POST as signOffPost } from "@/app/api/signoff/route";
@@ -98,6 +100,33 @@ describe("Security, Static Audit & Documentation Sync", () => {
       expect(res.headers.get("Cache-Control")).toBe("no-store");
       expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     }
+  });
+
+  it("enforces actual multipart limits, MIME, extension and signature before mock extraction", async () => {
+    const post = (body: BodyInit) => ingestPost(new Request("http://localhost/api/ingest", { method: "POST", body }));
+    function upload(name: string, type: string, data: BlobPart) {
+      const form = new FormData();
+      form.set("file", new Blob([data], { type }), name);
+      return form;
+    }
+    const limit = new Uint8Array(MAX_INGEST_BYTES);
+    limit.set(new TextEncoder().encode("%PDF-"));
+    expect((await post(upload("spec.pdf", "application/pdf", limit))).status).toBe(200);
+    for (const extra of [1, 20_000]) {
+      const res = await post(upload("spec.pdf", "application/pdf", new Uint8Array(MAX_INGEST_BYTES + extra)));
+      expect(res.status).toBe(413);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    }
+    const duplicate = upload("spec.pdf", "application/pdf", "%PDF-1.7");
+    duplicate.append("file", new Blob(["test"]), "two.pdf");
+    for (const body of [
+      duplicate, new FormData(), "invalid",
+      upload("note.ogg", "audio/ogg", ""),
+      upload("spec.pdf", "text/plain", "%PDF-1.7"),
+      upload("spec.jpg", "application/pdf", "%PDF-1.7"),
+      upload("spec.pdf", "application/pdf", "OggS"),
+    ]) expect((await post(body)).status).toBe(400);
   });
 
   it("blocks SSRF Slack webhook URLs and invalid sign-off tokens cleanly", async () => {

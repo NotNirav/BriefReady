@@ -78,6 +78,8 @@ import {
   decodeSignOffReceiptHash,
   SIGNOFF_RECEIPT_HASH_PREFIX,
 } from "@/lib/core/signoff";
+import { AttachmentDropzone } from "@/components/studio/AttachmentDropzone";
+import { composeMessage, useAttachment } from "@/hooks/useAttachment";
 import {
   getSamplePresetById,
   SAMPLE_PRESETS,
@@ -240,6 +242,8 @@ function DashboardStudioInner() {
   const [rawInput, setRawInput] = useState("");
   const [newBriefTitle, setNewBriefTitle] = useState("");
   const [newBriefClient, setNewBriefClient] = useState("");
+  const upload = useAttachment(rawInput, isLoading);
+  const { reset: resetUpload, isOverLimit } = upload;
   const [selectedDomain, setSelectedDomain] =
     useState<ProjectDomain>("web_dev");
   const [auditFilter, setAuditFilter] = useState<AuditStageFilter>("all");
@@ -393,11 +397,12 @@ function DashboardStudioInner() {
       const preset = getSamplePresetById(presetParam);
       if (preset) {
         const meta = PRESET_META[preset.id];
+        resetUpload();
         setRawInput(preset.rawText);
         setSelectedDomain(preset.domain);
         setAuditFilter("all");
         setAnalyticsExpanded(false);
-        void runAudit(preset.rawText, preset.domain, {
+        void runAudit(preset.rawText, preset.domain, undefined, {
           projectTitle: meta?.projectTitle ?? preset.label,
           clientName: meta?.clientName ?? preset.clientPersona,
         }).then((ok) => {
@@ -411,11 +416,13 @@ function DashboardStudioInner() {
     if (pendingParam === "1") {
       const pending = consumePendingAudit();
       if (pending) {
+        resetUpload(pending.attachment);
+        const message = composeMessage(pending.rawText, pending.attachment);
         setRawInput(pending.rawText);
         setSelectedDomain(pending.domain);
         setAuditFilter("all");
         setAnalyticsExpanded(false);
-        void runAudit(pending.rawText, pending.domain).then((ok) => {
+        void runAudit(message.rawText, pending.domain, message.mediaMetadata).then((ok) => {
           if (ok) showToast("Completed fact-verified scope audit");
           router.replace("/dashboard", { scroll: false });
         });
@@ -423,7 +430,7 @@ function DashboardStudioInner() {
         router.replace("/dashboard", { scroll: false });
       }
     }
-  }, [hydrated, searchParams, runAudit, router]);
+  }, [hydrated, searchParams, runAudit, router, resetUpload]);
 
   const matchingSampleReply = useMemo(() => {
     if (!state) return "";
@@ -523,6 +530,7 @@ function DashboardStudioInner() {
 
   const startNewBriefFlow = () => {
     clearSession();
+    resetUpload();
     setRawInput("");
     setNewBriefTitle("");
     setNewBriefClient("");
@@ -538,23 +546,29 @@ function DashboardStudioInner() {
 
   const handleSubmitAudit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rawInput.trim() || rawInput.length > MAX_MESSAGE_LENGTH) return;
+    if (!upload.canSubmit) return;
     setAuditFilter("all");
     setAnalyticsExpanded(false);
-    const ok = await runAudit(rawInput, selectedDomain, {
-      projectTitle: newBriefTitle.trim() || undefined,
-      clientName: newBriefClient.trim() || undefined,
-    });
+    const ok = await runAudit(
+      upload.message.rawText,
+      selectedDomain,
+      upload.message.mediaMetadata,
+      {
+        projectTitle: newBriefTitle.trim() || undefined,
+        clientName: newBriefClient.trim() || undefined,
+      }
+    );
     if (ok) showToast("Fact-verified audit ready");
   };
 
   const handleRunPreset = async (preset: SamplePreset) => {
     const meta = PRESET_META[preset.id];
+    resetUpload();
     setRawInput(preset.rawText);
     setSelectedDomain(preset.domain);
     setAuditFilter("all");
     setAnalyticsExpanded(false);
-    const ok = await runAudit(preset.rawText, preset.domain, {
+    const ok = await runAudit(preset.rawText, preset.domain, undefined, {
       projectTitle: meta?.projectTitle ?? preset.label,
       clientName: meta?.clientName ?? preset.clientPersona,
     });
@@ -625,7 +639,6 @@ function DashboardStudioInner() {
     },
   ];
 
-  const isOverLimit = rawInput.length > MAX_MESSAGE_LENGTH;
   const canSimulateFirstReply = Boolean(
     state && state.messages.length === 1 && stats.gapCount > 0
   );
@@ -921,6 +934,7 @@ function DashboardStudioInner() {
               {/* Left 8-col Composer Card */}
               <form
                 onSubmit={handleSubmitAudit}
+                {...upload.dropProps}
                 className="lg:col-span-8 rounded-[24px] border border-[var(--border-subtle)] bg-white p-6 sm:p-7 shadow-[var(--shadow-xs)] space-y-5"
               >
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1004,6 +1018,7 @@ function DashboardStudioInner() {
                   className="w-full rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3.5 text-[15px] leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-[border-color,background-color] duration-150 focus:border-[var(--accent-primary)] focus:bg-white focus:outline-none"
                 />
 
+                <AttachmentDropzone upload={upload} />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span
                     className={`text-[13px] tabular-nums ${
@@ -1012,13 +1027,13 @@ function DashboardStudioInner() {
                         : "text-[var(--ink-muted)]"
                     }`}
                   >
-                    {rawInput.length.toLocaleString()} /{" "}
+                    {upload.message.rawText.length.toLocaleString()} /{" "}
                     {MAX_MESSAGE_LENGTH.toLocaleString()} characters
                   </span>
 
                   <button
                     type="submit"
-                    disabled={isLoading || !rawInput.trim() || isOverLimit}
+                    disabled={!upload.canSubmit}
                     className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-obsidian)] px-6 py-2.5 text-[14px] font-semibold text-white shadow-[var(--shadow-sm)] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {isLoading ? (
@@ -1088,6 +1103,7 @@ function DashboardStudioInner() {
                           disabled={isLoading}
                           onClick={() => {
                             const meta = PRESET_META[preset.id];
+                            resetUpload();
                             setRawInput(preset.rawText);
                             setSelectedDomain(preset.domain);
                             setNewBriefTitle(meta?.projectTitle ?? preset.label);
@@ -1499,6 +1515,7 @@ function DashboardStudioInner() {
                     onClearHighlight={() => highlightQuote(null)}
                     replyReconcileSlot={
                       <ReplyReconcileBar
+                        key={state.id}
                         messages={state.messages}
                         domain={state.domain}
                         isReconciling={isReconciling}

@@ -97,7 +97,8 @@ export async function POST(request: Request) {
   if (useMock) {
     const mockResult = buildMockReconcileResult(
       parsed.data.currentState,
-      parsed.data.replyText
+      parsed.data.replyText,
+      parsed.data.mediaMetadata
     );
     return NextResponse.json(mockResult, {
       status: 200,
@@ -108,7 +109,9 @@ export async function POST(request: Request) {
   try {
     const liveResult = await runGeminiReconcile(
       parsed.data.currentState,
-      parsed.data.replyText
+      parsed.data.replyText,
+      undefined,
+      parsed.data.mediaMetadata
     );
     return NextResponse.json(liveResult, {
       status: 200,
