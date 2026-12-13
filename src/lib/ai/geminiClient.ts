@@ -225,8 +225,12 @@ const RECONCILE_RESPONSE_SCHEMA: Schema = {
   },
 };
 
-const PRIMARY_DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const FALLBACK_DEFAULT_MODEL = "gemini-3.5-flash";
+const PRIMARY_DEFAULT_MODEL = "gemini-flash-lite-latest";
+const FALLBACK_DEFAULT_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.7-flash",
+  "gemini-3.5-flash-lite",
+] as const;
 
 function getDefaultModelName(): string {
   return process.env.GEMINI_MODEL?.trim() || PRIMARY_DEFAULT_MODEL;
@@ -236,8 +240,10 @@ function isTransientOrMissingModelError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
     message.includes("404") ||
+    message.includes("429") ||
     message.includes("503") ||
     message.includes("NOT_FOUND") ||
+    message.includes("RESOURCE_EXHAUSTED") ||
     message.includes("UNAVAILABLE")
   );
 }
@@ -281,29 +287,28 @@ function createDefaultGenerateFn(): GeminiGenerateFn {
         throw error;
       }
 
+      let lastError: unknown = error;
       if (
         !hasExplicitModelOverride &&
         params.model === PRIMARY_DEFAULT_MODEL &&
         isTransientOrMissingModelError(error)
       ) {
-        try {
-          return await invokeModel(FALLBACK_DEFAULT_MODEL, params);
-        } catch (fallbackError) {
-          if (fallbackError instanceof GeminiParseError) {
-            throw fallbackError;
+        for (const fallbackModel of FALLBACK_DEFAULT_MODELS) {
+          try {
+            return await invokeModel(fallbackModel, params);
+          } catch (fallbackError) {
+            if (fallbackError instanceof GeminiParseError) {
+              throw fallbackError;
+            }
+            lastError = fallbackError;
           }
-          const fallbackMessage =
-            fallbackError instanceof Error
-              ? fallbackError.message
-              : "Gemini fallback request failed.";
-          throw new GeminiUnavailableError(
-            `Gemini service unavailable: ${fallbackMessage}`
-          );
         }
       }
 
       const message =
-        error instanceof Error ? error.message : "Gemini request failed.";
+        lastError instanceof Error
+          ? lastError.message
+          : "Gemini request failed.";
       throw new GeminiUnavailableError(
         `Gemini service unavailable: ${message}`
       );

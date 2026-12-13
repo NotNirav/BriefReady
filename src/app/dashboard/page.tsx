@@ -896,6 +896,36 @@ function DashboardStudioInner() {
           /* Active OrbitBridge-Inspired Bento Studio Dashboard */
           <>
             <div className="no-print space-y-6">
+              {state.mode === "mock" && (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 shadow-[var(--shadow-xs)]"
+                >
+                  <AlertCircle
+                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-0.5 text-[13.5px]">
+                    <p className="font-semibold text-amber-950">
+                      Offline demo fallback active
+                    </p>
+                    <p className="text-amber-900">
+                      Live Gemini AI is not connected for this audit, so results
+                      below use basic deterministic placeholders rather than
+                      full semantic analysis. Configure{" "}
+                      <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[12px]">
+                        GEMINI_API_KEY
+                      </code>{" "}
+                      and{" "}
+                      <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[12px]">
+                        USE_MOCK_AI=false
+                      </code>{" "}
+                      to run live AI.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Page Title & Primary Action Row */}
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="space-y-1">
@@ -906,8 +936,8 @@ function DashboardStudioInner() {
                     {DOMAIN_LABELS[state.domain]} · {state.messages.length}{" "}
                     {state.messages.length === 1 ? "message" : "messages"} ·{" "}
                     {state.mode === "mock"
-                      ? "Deterministic verifier"
-                      : "Gemini + verifier"}{" "}
+                      ? "Offline demo fallback"
+                      : "Live Gemini + verifier"}{" "}
                     · Browser-only session
                   </p>
                 </div>
