@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { API_ROUTES, MAX_MESSAGE_LENGTH } from "@/lib/core/apiContracts";
+import { useVoiceRecorder } from "./useVoiceRecorder";
 import {
   fileValidationError, IngestResultSchema, type IngestResult,
 } from "@/lib/core/mediaContracts";
@@ -20,40 +21,41 @@ export function composeMessage(text: string, attachment?: IngestResult) {
   };
 }
 
-// Some OS file pickers report aliases. Send only canonical MIME types to the API.
-function canonicalFile(file: File) {
-  const aliases: Record<string, string> = {
-    "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4",
-    "audio/x-wav": "audio/wav", "audio/mp3": "audio/mpeg",
-    "application/ogg": "audio/ogg",
-  };
-  const type = aliases[file.type];
-  return type ? new File([file], file.name, { type }) : file;
-}
-
 export function useAttachment(text: string, disabled = false) {
   const [attachment, setAttachment] = useState<IngestResult>();
   const [progress, setProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const current = useRef<XMLHttpRequest | null>(null);
+  const voice = useVoiceRecorder(setError);
+  const { discard } = voice;
 
   const reset = useCallback((next?: IngestResult) => {
+    discard();
     current.current?.abort();
     current.current = null;
     setAttachment(next);
     setProgress(null);
     setError("");
     setDragging(false);
-  }, []);
+  }, [discard]);
 
   useEffect(() => () => current.current?.abort(), []);
 
   const select = (files: FileList | null) => {
-    if (disabled || current.current || !files?.length) return;
+    if (disabled || current.current || voice.recording || !files?.length) return;
     if (files.length !== 1) return setError("Attach one file per message.");
     if (attachment) return setError("Remove the current attachment to choose another.");
-    const file = canonicalFile(files[0]);
+    const file = files[0];
+    if (file.type.startsWith("audio/")) return setError("Use Record voice note to add audio.");
+    if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+      return setError("Choose a PNG, JPEG, WebP or PDF.");
+    }
+    send(file);
+  };
+
+  const send = (file: File) => {
+    if (disabled || current.current || attachment) return;
     const invalid = fileValidationError(file);
     if (invalid) return setError(invalid);
 
@@ -72,7 +74,10 @@ export function useAttachment(text: string, disabled = false) {
     xhr.upload.onload = () => setProgress(100);
     xhr.onload = () => {
       const result = IngestResultSchema.safeParse(xhr.response);
-      if (xhr.status === 200 && result.success) setAttachment(result.data);
+      if (xhr.status === 200 && result.success) {
+        discard();
+        setAttachment(result.data);
+      }
       else setError(typeof xhr.response?.error === "string" ? xhr.response.error : "Could not read this attachment.");
     };
     xhr.onerror = xhr.ontimeout = () => setError("Upload failed. Please try again.");
@@ -84,7 +89,7 @@ export function useAttachment(text: string, disabled = false) {
   };
 
   const message = composeMessage(text, attachment);
-  const busy = progress !== null;
+  const busy = progress !== null || Boolean(voice.recording);
   const isOverLimit = message.rawText.length > MAX_MESSAGE_LENGTH;
   const canSubmit = !disabled && !busy && !isOverLimit && Boolean(message.rawText.trim());
   const dropProps = {
@@ -104,6 +109,10 @@ export function useAttachment(text: string, disabled = false) {
     },
   };
 
-  return { attachment, reset, select, message, disabled, canSubmit, isOverLimit,
+  const useRecording = () => {
+    if (voice.recording?.phase === "preview") send(voice.recording.file);
+  };
+
+  return { attachment, reset, select, message, disabled, canSubmit, isOverLimit, voice, useRecording,
     progress, busy, error, dragging, dropProps };
 }

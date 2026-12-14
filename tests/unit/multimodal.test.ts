@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { composeMessage } from "@/hooks/useAttachment";
+import { encodeVoiceNote, RECORDING_SECONDS } from "@/lib/utils/voiceNote";
+import { fileValidationError, MEDIA_ACCEPT } from "@/lib/core/mediaContracts";
 import { GeminiParseError, type GeminiGenerateFn } from "@/lib/ai/geminiClient";
 import { buildMockAuditState, buildMockIngestResult } from "@/lib/ai/mockResponses";
 import {
@@ -14,6 +16,25 @@ const audio = { type: "audio/ogg", name: "note.ogg" };
 const pdf = { type: "application/pdf", name: "spec.pdf" };
 
 describe("Media verification", () => {
+  it("accepts a full recording as mono PCM WAV and limits file picking to images and PDFs", async () => {
+    const samples = new Float32Array(16_000 * RECORDING_SECONDS);
+    samples.set([-1.2, 0, 1.1]);
+    const file = encodeVoiceNote(samples);
+    expect(fileValidationError(file)).toBeNull();
+    const data = new DataView(await file.arrayBuffer());
+    expect(matchesMagicBytes(file.type, new Uint8Array(data.buffer))).toBe(true);
+    expect(data.getUint32(4, true)).toBe(file.size - 8);
+    expect(data.getUint16(22, true)).toBe(1);
+    expect(data.getUint32(24, true)).toBe(16000);
+    expect(data.getUint32(40, true)).toBe(samples.length * 2);
+    expect([44, 46, 48].map(i => data.getInt16(i, true))).toEqual([-32768, 0, 32767]);
+    expect(() => encodeVoiceNote(new Float32Array(0))).toThrow(RangeError);
+    expect(() => encodeVoiceNote(new Float32Array(2_000_000))).toThrow(RangeError);
+    expect(MEDIA_ACCEPT).not.toMatch(/audio|mp3|wav|ogg|m4a/);
+    expect(MEDIA_ACCEPT).toContain("application/pdf");
+    expect(MEDIA_ACCEPT).toContain("image/png");
+  });
+
   it.each([
     ["audio/mpeg", "ID3"], ["audio/mpeg", "\xff\xfb\x90\x64"],
     ["audio/ogg", "OggS"], ["audio/wav", "RIFF1234WAVE"],
