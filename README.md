@@ -76,7 +76,9 @@ Freelancers lose hours and margin when vague client messages turn into silent as
 
 ## Voice notes, screenshots and PDF intake
 
-Use **Attach file** or drop a file on the landing page composer, the dashboard intake form or the expanded reply form. Each message supports one file up to 4,000,000 bytes and optional typed text. Supported formats include MP3, OGG, WAV, M4A, PNG, JPEG, WebP and PDF.
+Choose **Record voice note** on the landing page, dashboard or expanded reply form. Allow microphone access over HTTPS or localhost. Press **Stop** or record for up to two minutes. Review the audio locally, then choose **Use recording** to send it for transcription or **Discard** to start over.
+
+Use **Attach file** or drag and drop for PNG, JPEG, WebP and PDF files. Each message supports one recording or file up to 4,000,000 bytes and optional typed text.
 
 Review the extracted text and warnings before submitting. Click an audit quote to jump to its transcript timestamp, PDF page or screenshot excerpt. Verification checks the quote against the extraction. Gemini can misread the original, so check important details against the file. Visual observations are displayed separately and cannot serve as quotes.
 

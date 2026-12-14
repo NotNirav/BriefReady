@@ -60,6 +60,8 @@ describe("Security, Static Audit & Documentation Sync", () => {
     expect(keys).toContain("X-Frame-Options");
     expect(keys).toContain("Referrer-Policy");
     expect(keys).toContain("Permissions-Policy");
+    expect(SECURITY_HEADERS.find(h => h.key === "Permissions-Policy")?.value).toContain("microphone=(self)");
+    expect(SECURITY_HEADERS.find(h => h.key === "Content-Security-Policy")?.value).toContain("media-src 'self' blob:");
     expect(keys).toContain("Strict-Transport-Security");
     expect(keys).toContain("Content-Security-Policy");
   });

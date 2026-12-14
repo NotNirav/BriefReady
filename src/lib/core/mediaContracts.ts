@@ -16,7 +16,8 @@ const extensions = {
 
 type MediaMime = keyof typeof extensions;
 export const MEDIA_MIME_TYPES = Object.keys(extensions) as MediaMime[];
-export const MEDIA_ACCEPT = [...MEDIA_MIME_TYPES, ...Object.values(extensions).flat().map(ext => "." + ext)].join(",");
+export const MEDIA_ACCEPT = MEDIA_MIME_TYPES.filter(type => !type.startsWith("audio/"))
+  .flatMap(type => [type, ...extensions[type].map(ext => "." + ext)]).join(",");
 
 export function isMediaMime(value: string): value is MediaMime {
   return MEDIA_MIME_TYPES.some(type => type === value);
