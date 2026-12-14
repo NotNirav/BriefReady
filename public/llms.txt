@@ -1,6 +1,6 @@
 # BriefReady
 
-> BriefReady is a stateless Next.js 15 + TypeScript + Tailwind CSS v4 application powered by the Google Gemini API and a deterministic anti-hallucination verification engine that converts messy client messages (WhatsApp, email, Slack, Hinglish) into fact-verified, editable project briefs without inventing missing details.
+> BriefReady is a stateless Next.js 15 + React 19 + TypeScript + Tailwind CSS v4 application powered by Google Gemini AI and a deterministic anti-hallucination verification engine that converts messy client messages (WhatsApp, email, Slack, Hinglish, voice notes, screenshots, and PDFs) into fact-verified, editable project briefs, effort estimates, signed client approvals, and Notion/Linear/Slack tasks without inventing missing details.
 
 ## Live Deployment
 - **Production App (Vercel):** https://brief-ready-three-mocha.vercel.app
@@ -8,46 +8,42 @@
 - **1-Click Contradiction & Hinglish Stress Demo:** https://brief-ready-three-mocha.vercel.app/dashboard?preset=contradictory-hinglish-web
 - **Source Repository:** https://github.com/NotNirav/BriefReady
 
+## Status: All 3 Planned Improvements Completed & Deployed
+1. **Completed — Multimodal Voice Note, Screenshot & PDF Ingestion + Direct Browser Voice Recording:** `POST /api/ingest` (`4 MB` cap, magic-byte validation, Gemini multimodal extraction + visual observation separation) and in-browser `MediaRecorder` capture (`useVoiceRecorder.ts`).
+2. **Completed — Deterministic Scope-to-Estimate Breakdown & Diffed Change-Order Generator:** `estimator.ts` & `scopeDiff.ts` generate zero-fabrication hour/cost ranges strictly from `Confirmed` items, support Baseline Snapshot locking across 6 currencies, and auto-draft verbatim-quoted Change Orders on follow-up scope creep.
+3. **Completed — Interactive Client Sign-Off Portal (`/review/[token]`) & Live Notion, Linear, Slack Sync:** `signoff.ts`, `/review/[token]`, SHA-256 scope seal with `Edited since sign-off` tamper detection, plus live Notion page discovery/creation, Linear team discovery/issue creation, and SSRF-allowlisted Slack Block Kit webhooks.
+
+See [docs/improvements.md](docs/improvements.md) for full architecture and verification details.
+
 ## Core Guarantees
 - **Zero Fabrication ("To be confirmed"):** Any unmentioned requirement, timeline, budget, constraint, or sign-off rule remains explicitly marked `"To be confirmed"`.
 - **Deterministic Verbatim Quote Verification (`src/lib/core/verifier.ts`):** Every `confirmed` + `client_quoted` item must match an exact or punctuation/whitespace-normalized substring in the client's raw messages with verified `[start, end)` character offsets (`rawText.slice(start, end) === quote`). Unverified claims are automatically demoted to `unclear` (`to_be_confirmed`, `quoteSpan: null`).
-- **Curated Vague-Term Trap Scanner (`src/lib/core/vagueLexicon.ts`):** Deterministically flags 15 subjective/unquantified phrases (`modern`, `simple`, `clean`, `quickly`, `ASAP`, `fast`, `soon`, `user-friendly`, `professional`, `etc.`, `similar to`, `nice`, `good-looking`, `lightweight`, `tight`) with delivery risk explanations and exact source offsets.
+- **Typo-Tolerant Vague-Term Trap Scanner (`src/lib/core/vagueLexicon.ts`):** Deterministically flags 22+ subjective/unquantified phrases (`modern`, `simple`, `clean`, `quickly`, `ASAP`, `fast`, `soon`, `user-friendly`, `professional`, `etc.`, `similar to`, `nice`, `good-looking`, `lightweight`, `tight`, `beautiful`, `happy`, `some ...`, `a few ...`, `cool`, `quick`, `affordable`) plus elongated/misspelled variants (`sooon`, `s00n`, `beautifull`) with exact source offsets.
 - **Deterministic Contradiction & Scope-Tension Detector (`src/lib/core/contradictions.ts`):** Detects competing calendar deadlines, tight-budget-vs-complex-scope tensions, rush-timeline-vs-complexity tensions, and cross-message numeric/pricing reversals with clickable dual quote spans.
-- **Interactive Client Sign-Off Portal (`/review/[token]`) & Workspace Sync:** Generates client-safe review links (stripping private `freelancerNote` fields) with SHA-256 scope digests and syncs approved briefs and checklists to Notion, Linear, and Slack via `POST /api/integrations/export`.
+- **Human-Grade Client Outreach (`src/lib/utils/exporters.ts`):** Deduplicates redundant open questions, references client quotes naturally without bracketed priority labels, and offers `Friendly`, `Direct`, and `Formal` tone presets across Email and WhatsApp/Slack.
 
 ## Application Routes & Endpoints
-- `POST /api/ingest` extracts text from one multipart `file` (audio, image or PDF up to 4,000,000 bytes) and returns source locations, warnings and optional visual observations. Mock mode uses labeled samples.
-- `/` (`src/app/page.tsx`, `src/components/landing/LandingPage.tsx`): Product overview, interactive feature showcase, preset cards, and direct message composer.
-- `/dashboard` (`src/app/dashboard/page.tsx`): Split-pane Bento Studio workspace with locked Client Messages (`SourcePanel`), Contradictions Banner, Judge Spotlight Row, Readiness Meter, Audit List, `/grill-me` Triage Modal, Sign-Off Modal, Integrations Modal, Draft Brief Editor, Deliverables Checklist, Client Questions Panel, Saved Briefs Drawer, Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Export Toolbar.
+- `/` (`src/app/page.tsx`, `LandingPage.tsx`, `HeroInteractiveFigure.tsx`): Product landing page with interactive 3D visual, live feature preview, preset deck, voice/file attachment intake, and message composer.
+- `/dashboard` (`src/app/dashboard/page.tsx`): Split-pane Bento Studio workspace with locked Client Messages (`SourcePanel`), Media Source Viewer, Contradictions Banner, Collapsible Spotlight Row, Readiness Meter, Audit List, `/grill-me` Triage Modal, Estimate & Baseline Lock Panel (`EstimatePanel`), Change-Order Modal, Sign-Off Modal, Integrations Modal, Guided Onboarding Tour (`GuidedTour`), Draft Brief Editor, Deliverables Checklist, Client Questions Panel, inline rename & client tags, searchable 30-brief Local History Drawer, 30-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Export Toolbar.
 - `/review/[token]` (`src/app/review/[token]/page.tsx`): Interactive Client Scope Review & Sign-Off Portal where clients answer open questions and stamp a SHA-256 scope approval.
-- `POST /api/audit` (`src/app/api/audit/route.ts`): Validates `{ rawText, domain, mediaMetadata? }` (max 20,000 chars, 100 KB payload cap), runs Gemini (`gemini-3.5-flash-lite` default with `gemini-3.5-flash` fallback and 1-retry repair pass) or deterministic mock mode (`USE_MOCK_AI=true`), then runs Zod + `verifyAuditItems` + `scanVagueTerms` + `detectContradictions` + `calculateReadiness`.
+- `POST /api/ingest` (`src/app/api/ingest/route.ts`): Validates multipart uploads (`MP3`, `OGG`, `WAV`, `M4A`, `WebM`, `PNG`, `JPEG`, `WebP`, `PDF` up to 4 MB), extracts anchored transcripts/OCR text, and separates visual observations.
+- `POST /api/audit` (`src/app/api/audit/route.ts`): Validates `{ rawText, domain, mediaMetadata? }` (max 20,000 chars, 100 KB cap, `maxDuration = 60`), runs Gemini (`gemini-flash-lite-latest` primary with automatic failover to `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, 22s per-model timeout, and 1-retry repair pass) or deterministic mock mode (`USE_MOCK_AI=true`), then runs Zod + `verifyAuditItems` + `scanVagueTerms` + `detectContradictions` + `calculateReadiness`.
 - `POST /api/reconcile` (`src/app/api/reconcile/route.ts`): Reconciles `{ currentState, replyText, mediaMetadata? }`, verifies resolution quotes strictly against the new `Client Reply #N` message index, flags new vague terms and cross-message contradictions, unblocks checklist items, and recalculates readiness.
 - `POST /api/signoff` & `GET/POST /api/signoff/[token]`: Creates sanitized 7-day TTL client review links (`#payload=` portable fallback included) and records signed client answers and receipts (`#signoff-receipt=`).
+- `POST /api/integrations/discover`: Live Notion accessible-page search, Linear team lookup, and Slack webhook URL validation so users pick targets from dropdowns.
 - `GET/POST /api/integrations/export`: Dry-run previews and live exports to Notion (`api.notion.com`), Linear (`api.linear.app`), and Slack (`hooks.slack.com/services/` strictly allowlisted).
 
 ## Key Modules
-- [src/lib/core/schemas.ts](src/lib/core/schemas.ts): Shared Zod schemas and TypeScript contracts (`BriefStateSchema`, `AuditItemSchema`, `ReconcileResponseSchema`, `SignOffMetadataSchema`).
-- [src/lib/core/verifier.ts](src/lib/core/verifier.ts): `findVerifiedSpan` and `verifyAuditItems` anti-hallucination auto-demotion engine.
-- [src/lib/core/vagueLexicon.ts](src/lib/core/vagueLexicon.ts): 15-term deterministic vague-phrase scanner (`scanVagueTerms`).
-- [src/lib/core/contradictions.ts](src/lib/core/contradictions.ts): Deterministic contradiction & scope-tension detector (`detectContradictions`).
-- [src/lib/core/readiness.ts](src/lib/core/readiness.ts): Weighted Scope-Readiness % and `low`/`medium`/`high` risk tier calculator (`calculateReadiness`).
-- [src/lib/core/signoff.ts](src/lib/core/signoff.ts): SHA-256 brief digest, client brief sanitization, receipt encoding/decoding, and answer reconciliation (`applyClientSignOffToState`).
-- [src/lib/storage/signoffStore.ts](src/lib/storage/signoffStore.ts): Ephemeral TTL store adapter (Upstash Redis / Vercel KV REST with in-memory TTL fallback).
-- [src/lib/integrations/](src/lib/integrations/): Notion, Linear, and Slack payload builders and HTTPS connectors.
-- [src/lib/ai/geminiClient.ts](src/lib/ai/geminiClient.ts): Structured `@google/genai` audit & reconciliation client with 1-retry repair pass.
-- [src/lib/ai/mockResponses.ts](src/lib/ai/mockResponses.ts): Deterministic offline audit & reconciliation fallback wired to all verification guardrails.
-- [src/lib/data/domainTemplates.ts](src/lib/data/domainTemplates.ts): Domain checklists for `general`, `web_dev`, `ui_ux`, and `content`.
-- [src/lib/data/samplePresets.ts](src/lib/data/samplePresets.ts): Preloaded client scenarios plus `STRESS_DEMO_PRESET`.
-- [src/lib/utils/exporters.ts](src/lib/utils/exporters.ts) & [src/lib/utils/snapshot.ts](src/lib/utils/snapshot.ts): Formatters, `#snapshot=` URL hash encoder/decoder, and `.briefready.json` serializer/validator.
-- [src/hooks/useBriefState.ts](src/hooks/useBriefState.ts): Client state hook with `localStorage` multi-brief history (`briefready_history_v1`), 30-step undo/redo stacks, snapshot cloning, and sign-off digest verification.
+- `src/lib/core/`: `schemas.ts`, `apiContracts.ts`, `mediaContracts.ts`, `verifier.ts`, `vagueLexicon.ts`, `contradictions.ts`, `readiness.ts`, `estimator.ts`, `scopeDiff.ts`, `signoff.ts`.
+- `src/lib/ai/`: `geminiClient.ts`, `multimodalIngest.ts`, `mockResponses.ts`.
+- `src/lib/data/`: `domainTemplates.ts`, `samplePresets.ts`.
+- `src/lib/integrations/`: `notion.ts`, `linear.ts`, `slack.ts`.
+- `src/lib/storage/`: `signoffStore.ts` (Upstash Redis / Vercel KV REST with TTL in-memory fallback).
+- `src/lib/utils/`: `exporters.ts`, `snapshot.ts`, `pendingAudit.ts`, `voiceNote.ts`.
+- `src/hooks/`: `useBriefState.ts`, `useAttachment.ts`, `useVoiceRecorder.ts`.
 
 ## Demos, Testing & Docs
-- [demos/README.md](demos/README.md) & [demos/run-demo.mjs](demos/run-demo.mjs): Automated CLI and incognito walkthrough (`npm run demo`).
-- [docs/stress-test-cases.json](docs/stress-test-cases.json): 7 messy, Hinglish, contradictory, and prompt-injection test cases.
-- [docs/improvement-1.md](docs/improvement-1.md) & [docs/improvement-2.md](docs/improvement-2.md) & [docs/improvement-3.md](docs/improvement-3.md): Feature architecture & roadmap specs.
-- [tests/unit/](tests/unit/), [tests/integration/](tests/integration/), [tests/security/](tests/security/): Automated Vitest suites covering verifier guardrails, vague lexicon, contradictions, readiness, exporters, snapshots/history, sign-off/integrations, security headers, and backend/frontend demos (`npm test`).
-
-## Round 3 Roadmap
-1. **Multimodal Voice Note, Screenshot & PDF Ingestion:** Implemented for client voice notes, UI screenshots, and PDF specs via Gemini multimodal parsing with timestamp/page-anchored provenance spans.
-2. **Automated Scope-to-Estimate & Diffed Change-Order Generator:** Generate milestone effort/cost ranges from confirmed deliverables and auto-draft Change Order addenda when follow-up client replies expand locked scope.
-3. **Interactive Client Sign-Off Links & Workspace Integrations:** Shipped! Client review portal (`/review/[token]`) with SHA-256 scope seal plus Notion, Linear, and Slack sync.
+- `npm test` (`tests/vitest.config.ts`): Runs all unit (`tests/unit/`), integration (`tests/integration/`), and security/stress-corpus (`tests/security/`) Vitest suites against `docs/stress-test-cases.json`.
+- `npm run demo` (`demos/run-demo.mjs`, `demos/README.md`): Automated CLI walkthrough against local or Vercel production deployments.
+- `docs/improvements.md`: Full breakdown of all 3 completed improvements and verification.
+- `docs/plans/`: Original architecture plan, improvement specs, and Round 2 notes.

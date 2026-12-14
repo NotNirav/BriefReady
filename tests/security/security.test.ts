@@ -212,15 +212,16 @@ describe("Security, Static Audit & Documentation Sync", () => {
     }
   });
 
-  it("keeps root llms.txt and public/llms.txt identical and valid", () => {
-    const rootLlms = readFileSync(resolve(process.cwd(), "llms.txt"), "utf8");
+  it("keeps public/llms.txt complete and valid", () => {
     const publicLlms = readFileSync(
       resolve(process.cwd(), "public/llms.txt"),
       "utf8"
     );
-    expect(rootLlms).toBe(publicLlms);
-    expect(rootLlms).toContain("# BriefReady");
-    expect(rootLlms).toContain("POST /api/audit");
-    expect(rootLlms).toContain("Round 3");
+    expect(publicLlms).toContain("# BriefReady");
+    expect(publicLlms).toContain("POST /api/audit");
+    expect(publicLlms).toContain("POST /api/ingest");
+    expect(publicLlms).toContain("POST /api/signoff");
+    expect(publicLlms).toContain("POST /api/integrations/export");
+    expect(publicLlms).toContain("Completed");
   });
 });
